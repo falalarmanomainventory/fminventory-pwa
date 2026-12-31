@@ -1,0 +1,2073 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FM Inventory Manager</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#166534" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    :root {
+      --green-dark: #14532d; --green: #166534; --green-light: #dcfce7; --green-soft: #f0fdf4;
+      --bg: #f1f5f9; --card: #ffffff; --text: #0f172a; --muted: #64748b; --border: #e2e8f0;
+    }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; }
+    .msg-bar { max-width: 1200px; margin: 14px auto 0; padding: 0 20px; }
+    .msg { padding: 11px 14px; border-radius: 8px; font-size: .9rem; display: none; font-weight: 500; word-break: break-word; }
+    .msg.err { display: block; background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+    .msg.ok { display: block; background: var(--green-light); color: var(--green); border: 1px solid #bbf7d0; }
+
+    .login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .login-card { width: 100%; max-width: 420px; background: var(--card); border-radius: 14px; padding: 34px 30px; box-shadow: 0 12px 30px rgba(15,23,42,.08); }
+    .brand-center { text-align: center; margin-bottom: 24px; }
+    .brand-center h1 { font-size: 1.45rem; color: var(--green); margin-top: 10px; }
+    .brand-center p { font-size: .88rem; color: var(--muted); margin-top: 4px; }
+    .field { margin-bottom: 14px; }
+    label { display: block; font-size: .82rem; font-weight: 600; margin-bottom: 5px; color: #334155; }
+    input, select { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: .92rem; background: #fff; }
+    input[readonly] { background: #f8fafc; color: #334155; }
+    input:focus, select:focus { outline: none; border-color: var(--green); box-shadow: 0 0 0 3px rgba(22,101,52,.12); }
+    .btn { padding: 10px 16px; border: 0; border-radius: 8px; background: var(--green); color: #fff; font-weight: 600; font-size: .9rem; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    .btn:hover { background: var(--green-dark); }
+    .btn:disabled { opacity: .6; cursor: not-allowed; }
+    .btn-sm { padding: 6px 11px; font-size: .82rem; }
+    .btn-outline { background: #fff; color: var(--text); border: 1px solid #cbd5e1; }
+    .btn-danger { background: #991b1b; color: #fff; }
+    .btn-green-outline { background: var(--green-soft); color: var(--green); border: 1px solid #bbf7d0; }
+    .link { display: block; text-align: right; font-size: .84rem; color: var(--green); margin-bottom: 14px; cursor: pointer; text-decoration: underline; }
+
+    .topbar { background: var(--card); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 20; }
+    .topbar-inner { max-width: 1200px; margin: 0 auto; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-title { font-size: 1.2rem; font-weight: 700; color: var(--green-dark); }
+    .brand-sub { font-size: .8rem; color: var(--muted); }
+    .user-pill { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 8px 14px; }
+    .user-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .user-name { font-size: .9rem; font-weight: 700; }
+    .user-store { font-size: .8rem; color: var(--muted); }
+    .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .72rem; font-weight: 700; text-transform: uppercase; }
+    .badge-admin { background: var(--green-light); color: var(--green); }
+    .badge-user { background: #dbeafe; color: #1e40af; }
+    .badge-warn { background: #fef3c7; color: #92400e; }
+    .badge-matched { background: #dcfce7; color: #166534; }
+    .badge-shortage { background: #fee2e2; color: #991b1b; }
+    .badge-excess { background: #ffedd5; color: #c2410c; }
+    .badge-uncounted { background: #e2e8f0; color: #475569; }
+    .nav-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .container { max-width: 1200px; margin: 24px auto; padding: 0 20px 40px; }
+    .module-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    @media (max-width: 960px) { .module-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 620px) { .module-grid { grid-template-columns: 1fr; } }
+
+    .mod-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 22px; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; transition: transform .18s, box-shadow .18s; min-height: 185px; }
+    .mod-card:hover { transform: translateY(-3px); border-color: #86efac; box-shadow: 0 12px 24px rgba(22,101,52,.10); }
+    .mod-top { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+    .mod-icon { width: 42px; height: 42px; border-radius: 50%; background: var(--green-soft); color: var(--green); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .mod-title { font-size: 1.05rem; font-weight: 700; }
+    .mod-desc { font-size: .88rem; color: #475569; line-height: 1.48; margin-bottom: 18px; flex: 1; }
+    .mod-foot { display: flex; justify-content: space-between; font-size: .85rem; font-weight: 600; padding-top: 10px; border-top: 1px solid #f1f5f9; }
+
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 24px; box-shadow: 0 6px 20px rgba(15,23,42,.05); margin-bottom: 20px; }
+    .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+    .panel-head h2 { font-size: 1.25rem; color: var(--green-dark); }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .stat { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+    .stat .k { font-size: .76rem; color: var(--muted); text-transform: uppercase; font-weight: 700; }
+    .stat .v { font-size: 1.45rem; font-weight: 700; color: var(--green); margin-top: 4px; }
+    .stat .sub { font-size: .76rem; color: var(--muted); margin-top: 4px; }
+    .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+    .ref-row { display: flex; gap: 8px; }
+    .search-pick { display: flex; flex-direction: column; gap: 6px; }
+    .hint { font-size: .8rem; color: var(--muted); margin-top: 4px; }
+    .table-wrap { overflow-x: auto; margin-top: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { background: #f8fafc; font-weight: 700; color: #334155; }
+    .placeholder-box { text-align: center; padding: 48px 20px; background: #f8fafc; border: 2px dashed #cbd5e1; border-radius: 12px; color: #475569; }
+    .hidden { display: none !important; }
+
+    .subnav { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+    .subnav .btn.active { background: var(--green-dark); color: #fff; border-color: var(--green-dark); }
+
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,.5); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 20px; }
+    .modal-card { background: var(--card); border-radius: 14px; width: 100%; max-width: 640px; max-height: 90vh; overflow-y: auto; padding: 24px; box-shadow: 0 20px 40px rgba(0,0,0,.2); }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+    .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; font-size: .9rem; }
+    .detail-item .k { font-size: .75rem; color: var(--muted); text-transform: uppercase; font-weight: 700; }
+    .detail-item .v { font-weight: 600; margin-top: 2px; }
+  </style>
+</head>
+<body>
+
+  <div id="login-view" class="login-wrap">
+    <div class="login-card">
+      <div class="brand-center">
+        <img src="icon-192.png" alt="FM Inventory Logo" style="width:64px;height:64px;border-radius:12px;object-fit:contain;margin:0 auto;display:block;" />
+        <h1>FM Inventory Manager</h1>
+        <p>Falalar Manoma Outgrower Programme</p>
+      </div>
+      <div id="login-msg" class="msg" style="margin-bottom:14px;"></div>
+      <form id="login-form">
+        <div class="field"><label for="email">Email Address</label><input id="email" type="email" required /></div>
+        <div class="field"><label for="password">Password</label><input id="password" type="password" required /></div>
+        <span id="forgot-link" class="link">Forgot password?</span>
+        <button type="submit" class="btn" style="width:100%;justify-content:center;">Sign In</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="app-view" class="hidden">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <img src="icon-192.png" alt="FM Inventory Logo" style="width:40px;height:40px;border-radius:10px;object-fit:contain;" />
+          <div>
+            <div class="brand-title">FM Inventory Manager</div>
+            <div class="brand-sub">Falalar Manoma Outgrower Programme</div>
+          </div>
+        </div>
+        <div class="user-pill">
+          <div class="user-row">
+            <span class="user-name" id="hdr-name">Loading...</span>
+            <span class="badge" id="hdr-role"></span>
+            <span class="badge badge-warn hidden" id="hdr-pending-badge">0 Pending Transfers</span>
+            <span class="badge badge-warn hidden" id="hdr-obs-badge">0 Obsolete Approvals</span>
+            <span class="badge badge-warn hidden" id="hdr-var-badge">0 Open Variances</span>
+          </div>
+          <div class="user-store" id="hdr-store">Store: —</div>
+        </div>
+        <div class="nav-actions">
+          <button id="btn-home" class="btn btn-green-outline">Home</button>
+          <button id="btn-refresh" class="btn btn-outline">Refresh / Sync</button>
+          <button id="btn-logout" class="btn btn-outline">Sign Out</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="msg-bar"><div id="app-msg" class="msg"></div></div>
+
+    <main class="container">
+      <section id="view-home"><div id="module-grid" class="module-grid"></div></section>
+
+      <!-- Module 1: Dashboard and Reporting -->
+      <section id="view-dashboard" class="panel hidden">
+        <div class="panel-head">
+          <h2>Dashboard and Reporting</h2>
+          <div class="head-actions">
+            <button id="btn-export-dashboard" class="btn btn-green-outline btn-sm hidden" onclick="exportDashboardExcel()">Export (.xlsx)</button>
+            <button class="btn btn-outline" onclick="openModule('home')">← Back to Home</button>
+          </div>
+        </div>
+        <div class="stats">
+          <div class="stat"><div class="k">Stores in View</div><div class="v" id="stat-stores">0</div></div>
+          <div class="stat"><div class="k">Active Items (&gt;0 Book)</div><div class="v" id="stat-items">0</div></div>
+          <div class="stat"><div class="k">Pending Transfers</div><div class="v" id="stat-pending">0</div></div>
+          <div class="stat"><div class="k">Pending Obsolete</div><div class="v" id="stat-obsolete">0</div></div>
+          <div class="stat"><div class="k">Open Variances</div><div class="v" id="stat-variances">0</div></div>
+        </div>
+
+        <div id="admin-obsolete-box" class="panel hidden" style="background:#f8fafc;border-color:#cbd5e1;">
+          <h3 style="font-size:1rem;color:var(--green-dark);margin-bottom:10px;">Pending Obsolete Inventory Approvals (Admin Only)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Date</th><th>Store</th><th>Item</th><th>Qty</th><th>Ref</th><th>Reason</th><th>Action</th></tr></thead>
+              <tbody id="obsolete-rows"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="admin-variance-box" class="panel hidden" style="background:#fffbeb;border-color:#fde68a;">
+          <h3 style="font-size:1rem;color:#92400e;margin-bottom:10px;">Open Variance Investigation Alerts (Admin Only)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Ref</th><th>From</th><th>To</th><th>Item</th><th>Expected</th><th>Received</th><th>Variance</th><th>Type</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody id="variance-rows"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid-form" style="margin-bottom:14px;">
+          <div><label for="filter-store">Filter by Store</label><select id="filter-store"></select></div>
+          <div><label for="filter-search">Search Item / UID / Category</label><input id="filter-search" placeholder="e.g. Urea, Fertilizer_Urea_50kg bag" /></div>
+        </div>
+        <div class="hint" style="margin-bottom:8px;">Showing items with Book Balance &gt; 0 only. Variance = Physical Balance − Book Balance. Sorted by SHORTAGE → EXCESS → MATCHED → NOT COUNTED.</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Store</th>
+                <th>UID</th>
+                <th>Item Name</th>
+                <th>Category</th>
+                <th>Unit</th>
+                <th>Book Balance</th>
+                <th>Physical Balance</th>
+                <th>Variance</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="balance-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Module 2: Inventory Inflow -->
+      <section id="view-inflow" class="panel hidden">
+        <div class="panel-head">
+          <h2>Inventory Inflow</h2>
+          <div class="head-actions">
+            <button id="btn-export-inflow" class="btn btn-green-outline btn-sm hidden" onclick="exportInflowExcel()">Export (.xlsx)</button>
+            <button class="btn btn-outline" onclick="openModule('home')">← Back to Home</button>
+          </div>
+        </div>
+
+        <div class="panel" style="background:#f0fdf4;border-color:#bbf7d0;margin-bottom:20px;">
+          <h3 style="font-size:1rem;color:var(--green-dark);margin-bottom:10px;">Pending Incoming Transfers Awaiting Your Approval</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Ref</th><th>From Store</th><th>To Store</th><th>Item</th><th>Dispatched</th><th>Actual Received</th><th>Action</th></tr></thead>
+              <tbody id="pending-transfer-rows"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <form id="inflow-form" class="grid-form">
+          <div><label for="in-store">Receiving Store (Default)</label><select id="in-store" required></select></div>
+          <div>
+            <label for="in-source-type">Source Location / Origin</label>
+            <select id="in-source-type">
+              <option value="MAIN_FACTORY">Main factory (Kaduna)</option>
+              <option value="STORE">Store (All Current Stores)</option>
+              <option value="EXTERNAL_SUPPLIER">External Supplier / Procurement</option>
+              <option value="CENTRAL_WAREHOUSE">Central Warehouse</option>
+              <option value="OUTGROWER_FARM">Outgrower Farm / Harvest</option>
+              <option value="SALE_INVENTORY">Sale Inventory</option>
+              <option value="OPENING_BALANCE">Inventory Opening Balance</option>
+            </select>
+          </div>
+          <div id="in-source-store-wrap" class="hidden">
+            <label for="in-source-store">Source Store</label>
+            <select id="in-source-store"></select>
+          </div>
+          <div class="search-pick">
+            <label for="in-product-search">Item (Search &amp; Select)</label>
+            <input id="in-product-search" placeholder="Type to search e.g. Urea or Fertilizer..." />
+            <select id="in-product" required></select>
+          </div>
+          <div><label for="in-qty">Quantity Received</label><input id="in-qty" type="number" step="0.01" min="0.01" required /></div>
+          <div><label for="in-date">Date Received</label><input id="in-date" type="date" required /></div>
+          <div><label for="in-ref">GRN / Reference No.</label><input id="in-ref" placeholder="e.g. GRN-2026-001" /></div>
+          <div style="grid-column:1 / -1;"><label for="in-notes">Notes</label><input id="in-notes" placeholder="Optional remarks" /></div>
+          <div style="grid-column:1 / -1;"><button type="submit" class="btn">Save Inventory Inflow</button></div>
+        </form>
+
+        <div class="table-wrap" style="margin-top:22px;">
+          <table>
+            <thead><tr><th>Date</th><th>Store</th><th>Source</th><th>UID</th><th>Item</th><th>Qty</th><th>Ref</th></tr></thead>
+            <tbody id="inflow-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Module 3: Inventory Outflow -->
+      <section id="view-outflow" class="panel hidden">
+        <div class="panel-head">
+          <h2>Inventory Outflow</h2>
+          <div class="head-actions">
+            <button id="btn-export-outflow" class="btn btn-green-outline btn-sm hidden" onclick="exportOutflowExcel()">Export (.xlsx)</button>
+            <button class="btn btn-outline" onclick="openModule('home')">← Back to Home</button>
+          </div>
+        </div>
+        <form id="outflow-form" class="grid-form">
+          <div><label for="out-store">Source Store (Default)</label><select id="out-store" required></select></div>
+          <div>
+            <label for="out-dest-type">Destination Type</label>
+            <select id="out-dest-type">
+              <option value="STORE">Store (Pending Approval Transfer)</option>
+              <option value="INTERNAL_CONSUMPTION">Internal Consumption</option>
+              <option value="OBSOLETE_INVENTORY">Obsolete Inventory (Admin Approval)</option>
+              <option value="OUTGROWER_CLUSTER">Outgrower Cluster / Farmers</option>
+              <option value="DIRECT_SALES">Direct Sales / Customer</option>
+              <option value="CENTRAL_WAREHOUSE">Central Warehouse</option>
+            </select>
+          </div>
+          <div id="out-dest-store-wrap">
+            <label for="out-dest-store">Destination Store</label>
+            <select id="out-dest-store"></select>
+          </div>
+          <div class="search-pick">
+            <label for="out-product-search">Item (Search &amp; Select)</label>
+            <input id="out-product-search" placeholder="Type to search e.g. Urea or Fertilizer..." />
+            <select id="out-product" required></select>
+            <div class="hint" id="out-avail-hint">Available book balance: —</div>
+          </div>
+          <div><label for="out-qty">Quantity Outflow</label><input id="out-qty" type="number" step="0.01" min="0.01" required /></div>
+          <div><label for="out-date">Date</label><input id="out-date" type="date" required /></div>
+          <div><label for="out-ref">Waybill / Reference No.</label><input id="out-ref" placeholder="e.g. WB-2026-001" /></div>
+          <div style="grid-column:1 / -1;"><label for="out-notes">Notes / Discard Reason</label><input id="out-notes" placeholder="Required context for obsolete/internal consumption" /></div>
+          <div style="grid-column:1 / -1;"><button type="submit" class="btn">Save Inventory Outflow</button></div>
+        </form>
+
+        <div class="table-wrap" style="margin-top:22px;">
+          <table>
+            <thead><tr><th>Date</th><th>Store</th><th>Destination</th><th>UID</th><th>Item</th><th>Qty</th><th>Ref</th></tr></thead>
+            <tbody id="outflow-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Module 4: Physical Stocktaking -->
+      <section id="view-stocktaking" class="panel hidden">
+        <div class="panel-head">
+          <h2>Physical Stocktaking</h2>
+          <div class="head-actions">
+            <button id="btn-export-stocktaking" class="btn btn-green-outline btn-sm hidden" onclick="exportPhysicalBalanceExcel()">Export (.xlsx)</button>
+            <button class="btn btn-outline" onclick="openModule('home')">← Back to Home</button>
+          </div>
+        </div>
+
+        <form id="stocktaking-form" class="grid-form" style="margin-bottom:24px;">
+          <div>
+            <label for="stk-ref">Stocktaking Reference Number</label>
+            <div class="ref-row">
+              <input id="stk-ref" readonly required />
+              <button type="button" class="btn btn-outline btn-sm" id="btn-regen-ref">Regenerate</button>
+            </div>
+          </div>
+          <div><label for="stk-store">Store</label><select id="stk-store" required></select></div>
+          <div><label for="stk-date">Stocktaking Date</label><input id="stk-date" type="date" required /></div>
+          <div class="search-pick">
+            <label for="stk-product-search">Item Name (Search &amp; Select)</label>
+            <input id="stk-product-search" placeholder="Type to search e.g. Urea or Fertilizer..." />
+            <select id="stk-product" required></select>
+          </div>
+          <div><label for="stk-qty">Physical Balance</label><input id="stk-qty" type="number" step="0.01" min="0" required placeholder="Enter actual counted quantity" /></div>
+          <div><label for="stk-notes">Notes (Optional)</label><input id="stk-notes" placeholder="Bin/shelf remarks" /></div>
+          <div style="grid-column:1 / -1;"><button type="submit" class="btn">Submit Physical Stocktaking</button></div>
+        </form>
+
+        <div class="panel" style="background:#f8fafc;margin-bottom:0;">
+          <h3 style="font-size:1rem;color:var(--green-dark);margin-bottom:12px;">Physical Stocktaking Records</h3>
+          <div class="grid-form" style="margin-bottom:12px;">
+            <div><label for="stk-search">Search Reference or Item</label><input id="stk-search" placeholder="e.g. FM-20261229 or Urea" /></div>
+            <div id="stk-store-filter-wrap" class="hidden"><label for="stk-filter-store">Filter by Store (Admin)</label><select id="stk-filter-store"></select></div>
+            <div><label for="stk-filter-date">Filter by Stocktaking Date</label><input id="stk-filter-date" type="date" /></div>
+            <div><label for="stk-sort-date">Sort by Date</label><select id="stk-sort-date"><option value="desc">Newest First</option><option value="asc">Oldest First</option></select></div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Reference Number</th><th>Stocktaking Date</th><th>Store</th><th>Item Name</th>
+                  <th>Physical Balance</th><th>Recorded By</th><th>Date &amp; Time Submitted</th><th>Details</th>
+                </tr>
+              </thead>
+              <tbody id="stocktaking-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Module 5: Shipment Management -->
+      <section id="view-shipment" class="panel hidden">
+        <div class="panel-head">
+          <h2>Shipment Management</h2>
+          <div class="head-actions">
+            <button id="btn-export-shipment" class="btn btn-green-outline btn-sm hidden" onclick="exportShipmentsExcel()">Export (.xlsx)</button>
+            <button class="btn btn-outline" onclick="openModule('home')">← Back to Home</button>
+          </div>
+        </div>
+
+        <form id="shipment-form" novalidate>
+          <div class="panel" style="background:#f8fafc;">
+            <h3 style="font-size:1rem;color:var(--green-dark);margin-bottom:12px;">Section A: Shipment &amp; Transport Information</h3>
+            <div class="grid-form">
+              <div><label for="shp-store">Source Store</label><select id="shp-store" required></select></div>
+              <div><label for="shp-date">Transaction Date</label><input id="shp-date" type="date" required /></div>
+              <div><label for="shp-ref">Waybill Reference ID</label><input id="shp-ref" required placeholder="e.g. WB-2026-104" /></div>
+              <div>
+                <label for="shp-dest-type">Destination Type</label>
+                <select id="shp-dest-type" required>
+                  <option value="Main Factory (Kaduna)">Main Factory (Kaduna)</option>
+                  <option value="Corporate Sales">Corporate Sales</option>
+                  <option value="Northern Sales">Northern Sales</option>
+                </select>
+              </div>
+              <div><label for="shp-dest-loc">Destination Location</label><input id="shp-dest-loc" required placeholder="Enter destination address/city" /></div>
+              <div><label for="shp-truck">Truck Registration Number</label><input id="shp-truck" required placeholder="e.g. KRD-412XA" /></div>
+              <div><label for="shp-transporter">Transporter's Name</label><input id="shp-transporter" required placeholder="Transporter name" /></div>
+              <div><label for="shp-driver">Driver's Name</label><input id="shp-driver" required placeholder="Driver full name" /></div>
+              <div><label for="shp-phone">Driver's Phone Number (11 digits)</label><input id="shp-phone" type="text" inputmode="numeric" pattern="[0-9]{11}" maxlength="11" required placeholder="08012345678" /></div>
+              <div>
+                <label for="shp-source-cat">Stock Source Category</label>
+                <select id="shp-source-cat" required>
+                  <option value="Aggregation/Procurement">Aggregation/Procurement</option>
+                  <option value="Recovery">Recovery</option>
+                  <option value="Both">Both</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div id="shp-sec-proc" class="panel" style="background:#f8fafc;">
+            <h3 style="font-size:1rem;color:var(--green-dark);margin-bottom:12px;">Section B: Aggregation/Procurement Stock Details</h3>
+            <div class="grid-form" style="margin-bottom:12px;"><div><label for="shp-proc-count">Number of Product Varieties Loaded</label><select id="shp-proc-count"></select></div></div>
+            <div id="shp-proc-rows"></div>
+          </div>
+
+          <div id="shp-sec-rec" class="panel hidden" style="background:#f8fafc;">
+            <h3 style="font-size:1rem;color:var(--green-dark);margin-bottom:12px;">Section C: Recovery Stock Details</h3>
+            <div class="grid-form" style="margin-bottom:12px;"><div><label for="shp-rec-count">Number of Product Varieties Loaded</label><select id="shp-rec-count"></select></div></div>
+            <div id="shp-rec-rows"></div>
+          </div>
+
+          <div id="shp-sec-both" class="panel hidden" style="background:#f8fafc;">
+            <h3 style="font-size:1rem;color:var(--green-dark);margin-bottom:12px;">Section D: Dual-Source Stock Details</h3>
+            <div class="panel" style="background:#fff;margin-bottom:14px;">
+              <h4 style="font-size:.95rem;color:var(--green-dark);margin-bottom:10px;">D1: Aggregation/Procurement Stock Details</h4>
+              <div class="grid-form" style="margin-bottom:12px;"><div><label for="shp-d1-count">Number of Product Varieties Loaded</label><select id="shp-d1-count"></select></div></div>
+              <div id="shp-d1-rows"></div>
+            </div>
+            <div class="panel" style="background:#fff;margin-bottom:0;">
+              <h4 style="font-size:.95rem;color:var(--green-dark);margin-bottom:10px;">D2: Recovery Stock Details</h4>
+              <div class="grid-form" style="margin-bottom:12px;"><div><label for="shp-d2-count">Number of Product Varieties Loaded</label><select id="shp-d2-count"></select></div></div>
+              <div id="shp-d2-rows"></div>
+            </div>
+          </div>
+
+          <div class="panel" style="background:#f0fdf4;border-color:#bbf7d0;">
+            <h3 style="font-size:1rem;color:var(--green-dark);margin-bottom:12px;">Section E: Shipment Summary</h3>
+            <div class="stats" style="margin-bottom:0;">
+              <div class="stat"><div class="k">Total Quantity Loaded (Bags)</div><div class="v" id="shp-sum-qty">0</div></div>
+              <div class="stat"><div class="k">Total Weight Loaded (kg)</div><div class="v" id="shp-sum-weight">0</div></div>
+              <div class="stat"><div class="k">Overall Average Weight (kg/Bag)</div><div class="v" id="shp-sum-avg">0</div></div>
+            </div>
+          </div>
+
+          <div class="panel" style="background:#f8fafc;">
+            <h3 style="font-size:1rem;color:var(--green-dark);margin-bottom:12px;">Section F: Waybill Documentation</h3>
+            <div class="field" style="max-width:420px;">
+              <label for="shp-waybill">Attach Waybill (PDF, JPG, JPEG, PNG)</label>
+              <input id="shp-waybill" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required />
+            </div>
+            <button id="btn-submit-shipment" type="submit" class="btn">Submit Shipment</button>
+          </div>
+        </form>
+
+        <div class="panel" style="background:#f8fafc;margin-bottom:0;">
+          <h3 style="font-size:1rem;color:var(--green-dark);margin-bottom:12px;">Shipment History</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Waybill Ref</th><th>Date</th><th>Store</th><th>Destination</th>
+                  <th>Source</th><th>Total Bags</th><th>Total Weight (kg)</th><th>Avg (kg/Bag)</th>
+                  <th>Recorded By</th><th>Waybill</th><th>Details</th>
+                </tr>
+              </thead>
+              <tbody id="shipment-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Module 7: Harvest Management -->
+      <section id="view-harvest" class="panel hidden">
+        <div class="panel-head">
+          <h2>Harvest Management</h2>
+          <div class="head-actions">
+            <button id="btn-export-harvest" class="btn btn-green-outline btn-sm hidden" onclick="exportHarvestDashboardExcel()">Export Dashboard (.xlsx)</button>
+            <button id="btn-export-harvest-receipts" class="btn btn-green-outline btn-sm hidden" onclick="exportHarvestReceiptsExcel()">Export Receipts (.xlsx)</button>
+            <button class="btn btn-outline" onclick="openModule('home')">← Back to Home</button>
+          </div>
+        </div>
+
+        <div class="subnav" role="tablist">
+          <button type="button" class="btn btn-outline btn-sm active" id="htab-dashboard" onclick="switchHarvestTab('dashboard')">1. Harvest Dashboard</button>
+          <button type="button" class="btn btn-outline btn-sm" id="htab-receipts" onclick="switchHarvestTab('receipts')">2. Harvest Daily Receipts</button>
+          <button type="button" class="btn btn-outline btn-sm" id="htab-stocktaking" onclick="switchHarvestTab('stocktaking')">3. Harvest Physical Stocktaking</button>
+          <button type="button" class="btn btn-outline btn-sm hidden" id="htab-transfers" onclick="switchHarvestTab('transfers')">4. Harvest Stock Transfer &amp; Approval</button>
+        </div>
+
+        <!-- Submodule 1: Harvest Dashboard -->
+        <div id="hsub-dashboard">
+          <div class="stats">
+            <div class="stat"><div class="k">Products with Open Variances</div><div class="v" id="hstat-open-var">0</div><div class="sub">Unique store/product SHORTAGE or EXCESS</div></div>
+            <div class="stat"><div class="k">Total Number of Products</div><div class="v" id="hstat-products">0</div><div class="sub">Unique store/product rows in table</div></div>
+            <div class="stat"><div class="k">Bags Received Summary</div><div class="v" id="hstat-received">0</div><div class="sub" id="hsub-received">Total bags received across all varieties</div></div>
+            <div class="stat"><div class="k">Physical Count Summary</div><div class="v" id="hstat-physical">0</div><div class="sub" id="hsub-physical">Total bags counted across all varieties</div></div>
+            <div class="stat"><div class="k">Total Bags Transferred to Main Inventory</div><div class="v" id="hstat-transferred">0</div><div class="sub">Approved &amp; completed transfers only</div></div>
+            <div class="stat"><div class="k">Book Balance Summary</div><div class="v" id="hstat-book">0</div><div class="sub">Bags received less approved transfers</div></div>
+            <div class="stat"><div class="k">Harvest Stock Variance Summary</div><div class="v" id="hstat-variance">0</div><div class="sub" id="hsub-variance">Physical Count Summary − Book Balance Summary</div></div>
+          </div>
+
+          <div class="grid-form" style="margin-bottom:14px;">
+            <div><label for="h-filter-store">Filter by Store</label><select id="h-filter-store"></select></div>
+            <div><label for="h-filter-search">Search Item / UID / Category</label><input id="h-filter-search" placeholder="e.g. Maize, Grains_Maize_50kg bag" /></div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Store Name</th><th>UID</th><th>Item Name</th><th>Category</th><th>Unit</th>
+                  <th>Book Balance</th><th>Physical Balance</th><th>Variance</th><th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="harvest-balance-rows"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Submodule 2: Harvest Daily Receipts -->
+        <div id="hsub-receipts" class="hidden">
+          <form id="harvest-receipt-form" class="grid-form">
+            <div><label for="hr-date">Transaction Date</label><input id="hr-date" type="date" required /></div>
+            <div><label for="hr-store">Store Name</label><select id="hr-store" required></select></div>
+            <div>
+              <label for="hr-has-receipts">Were any harvest bags received today?</label>
+              <select id="hr-has-receipts" required>
+                <option value="YES">Yes</option>
+                <option value="NO">No</option>
+              </select>
+            </div>
+            <div id="hr-count-wrap">
+              <label for="hr-count">Number of Product Varieties Received</label>
+              <select id="hr-count"></select>
+            </div>
+            <div id="hr-items-wrap" style="grid-column:1 / -1;"></div>
+            <div style="grid-column:1 / -1;"><label for="hr-notes">Notes (Optional)</label><input id="hr-notes" placeholder="Optional daily harvest remarks" /></div>
+            <div style="grid-column:1 / -1;"><button type="submit" class="btn" id="btn-submit-hr">Submit Daily Receipt</button></div>
+          </form>
+
+          <div class="table-wrap" style="margin-top:22px;">
+            <table>
+              <thead><tr><th>Ref</th><th>Date</th><th>Store</th><th>Received Today?</th><th>Varieties name, quantity received for each products</th><th>Recorded By</th></tr></thead>
+              <tbody id="harvest-receipt-rows"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Submodule 3: Harvest Physical Stocktaking -->
+        <div id="hsub-stocktaking" class="hidden">
+          <form id="harvest-stocktaking-form" class="grid-form">
+            <div><label for="hs-date">Transaction Date</label><input id="hs-date" type="date" required /></div>
+            <div><label for="hs-store">Store Name</label><select id="hs-store" required></select></div>
+            <div>
+              <label for="hs-count">Number of Product Varieties Physically Counted</label>
+              <select id="hs-count"></select>
+            </div>
+            <div id="hs-items-wrap" style="grid-column:1 / -1;"></div>
+            <div style="grid-column:1 / -1;"><label for="hs-notes">Notes (Optional)</label><input id="hs-notes" placeholder="Optional physical count notes" /></div>
+            <div style="grid-column:1 / -1;"><button type="submit" class="btn" id="btn-submit-hs">Submit Harvest Stocktaking</button></div>
+          </form>
+
+          <div class="table-wrap" style="margin-top:22px;">
+            <table>
+              <thead><tr><th>Ref</th><th>Date</th><th>Store</th><th>Item</th><th>Physical Count (Bags)</th><th>Submitted At</th></tr></thead>
+              <tbody id="harvest-stocktaking-rows"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Submodule 4: Harvest Stock Transfer & Approval (Admin Only) -->
+        <div id="hsub-transfers" class="hidden">
+          <div class="hint" style="margin-bottom:10px;">Admin Only. Available Harvest Balance = Total Bags Received − Total Approved Transfers (maximum transferable quantity).</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Store Name</th><th>Product Name</th><th>Book Balance</th>
+                  <th>Physical Balance (Available)</th><th>Quantity to Transfer</th><th>Approval Action</th>
+                </tr>
+              </thead>
+              <tbody id="harvest-transfer-rows"></tbody>
+            </table>
+          </div>
+
+          <h3 style="font-size:1rem;color:var(--green-dark);margin-top:22px;margin-bottom:10px;">Approved Transfer History</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Transfer Ref</th><th>Store</th><th>Product</th><th>Qty Transferred</th><th>Status</th><th>Approved At</th>
+                </tr>
+              </thead>
+              <tbody id="harvest-transfer-history-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Module 9: Admin Register New Item -->
+      <section id="view-items" class="panel hidden">
+        <div class="panel-head">
+          <h2>Register New Item <span class="badge badge-admin">Admin Only</span></h2>
+          <button class="btn btn-outline" onclick="openModule('home')">← Back to Home</button>
+        </div>
+        <form id="item-form" class="grid-form" style="margin-bottom:20px;">
+          <div><label for="item-name">Item Name</label><input id="item-name" required placeholder="e.g. Neem Oil" /></div>
+          <div>
+            <label for="item-category">Category</label>
+            <select id="item-category">
+              <option>Herbicide</option>
+              <option>Fertilizer</option>
+              <option>Rice</option>
+              <option>Maize</option>
+              <option>Grains</option>
+              <option>Beans</option>
+              <option>Solar</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <div><label for="item-unit">Unit</label><input id="item-unit" required placeholder="e.g. 50kg bag, 1L, Roll, Piece" /></div>
+          <div style="align-self:end;"><button type="submit" class="btn">Add Item</button></div>
+        </form>
+        <div class="table-wrap">
+          <table><thead><tr><th>UID</th><th>Name</th><th>Category</th><th>Unit</th><th>Active</th></tr></thead><tbody id="catalog-rows"></tbody></table>
+        </div>
+      </section>
+
+      <!-- Module 10: Admin Register New Store -->
+      <section id="view-stores" class="panel hidden">
+        <div class="panel-head">
+          <h2>Register New Store <span class="badge badge-admin">Admin Only</span></h2>
+          <button class="btn btn-outline" onclick="openModule('home')">← Back to Home</button>
+        </div>
+        <form id="store-form" class="grid-form" style="margin-bottom:20px;">
+          <div><label for="store-name">Store Name</label><input id="store-name" required placeholder="e.g. Giwa Store" /></div>
+          <div><label for="store-lga">LGA</label><input id="store-lga" required placeholder="e.g. Giwa" /></div>
+          <div><label for="store-state">State</label><input id="store-state" value="Kaduna" required /></div>
+          <div style="align-self:end;"><button type="submit" class="btn">Register Store</button></div>
+        </form>
+        <div class="table-wrap">
+          <table><thead><tr><th>Store Name</th><th>LGA</th><th>State</th></tr></thead><tbody id="stores-rows"></tbody></table>
+        </div>
+      </section>
+
+      <!-- Modules 6 & 8 Placeholders -->
+      <section id="view-placeholder" class="panel hidden">
+        <div class="panel-head">
+          <h2 id="ph-title">Module</h2>
+          <button class="btn btn-outline" onclick="openModule('home')">← Back to Home</button>
+        </div>
+        <div class="placeholder-box"><h3 id="ph-heading"></h3><p id="ph-desc"></p></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Transaction Detail Modal -->
+  <div id="stk-modal" class="modal-backdrop hidden" onclick="if(event.target===this)closeStocktakingModal()">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="stk-modal-title" style="color:var(--green-dark);">Stocktaking Transaction Details</h3>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeStocktakingModal()">Close</button>
+      </div>
+      <div id="stk-modal-body" class="detail-grid"></div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://jyfiyeqceztuxmkxircl.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_V7bM0TUorWNJz4afy3Wv3w_g88MfFS2";
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let currentProfile = null, accessibleStores = [], storeDirectory = [], productsCache = [], allProductsCache = [], balancesCache = [], movementsCache = [], transfersCache = [], obsoleteCache = [], variancesCache = [], stocktakingsCache = [], latestStocktakingsCache = [], shipmentsCache = [], shipmentSubmitting = false;
+    let harvestSummaryCache = [], harvestReceiptsCache = [], harvestStocktakingsCache = [], harvestTransfersCache = [], harvestSubmitting = false, harvestTransferBusy = new Set();
+
+    const MODULES = [
+      { id: "dashboard", title: "Dashboard and Reporting", desc: "Inventory positions (>0 book balance), physical count variance comparison, approvals, and alerts.", icon: "M3 3v18h18M7 14l4-4 3 3 5-5" },
+      { id: "inflow", title: "Inventory Inflow", desc: "Record items received from Main factory (Kaduna) or stores and approve transfers.", icon: "M12 3v12m0 0l-4-4m4 4l4-4M4 19h16" },
+      { id: "outflow", title: "Inventory Outflow", desc: "Dispatch transfers, internal consumption, or obsolete discard requests.", icon: "M12 15V3m0 0L8 7m4-4l4 4M4 19h16" },
+      { id: "stocktaking", title: "Physical Stocktaking", desc: "Record actual physical stock counts and review historical stocktaking records.", icon: "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2" },
+      { id: "shipment", title: "Shipment Management", desc: "Record shipments dispatched from stores to different destinations.", icon: "M1 3h15v13H1zM16 8h4l3 3v5h-7V8z" },
+      { id: "transfer", title: "Internal Store Transfer", desc: "Manage movement of inventory between stores within the organisation.", icon: "M7 10h14l-4-4M17 14H3l4 4" },
+      { id: "harvest", title: "Harvest Management", desc: "Separate harvest inventory control: daily receipts, physical counts, variances, and approved transfers.", icon: "M12 22V8" },
+      { id: "sales", title: "Sales Management", desc: "Record sales transactions taking place at individual stores.", icon: "M3 3h2l.4 2M7 13h10l4-8H5.4" },
+      { id: "items", title: "Register New Item", desc: "Add new commodities or inputs with Category_Product Name_Unit UIDs.", icon: "M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z", adminOnly: true },
+      { id: "stores", title: "Register New Store", desc: "Add a new warehouse/store location to the directory.", icon: "M3 21h18M5 21V7l7-4 7 4v14", adminOnly: true }
+    ];
+
+    const showMsg = (id, t, ok = false) => { const el = document.getElementById(id); el.textContent = t; el.className = "msg " + (ok ? "ok" : "err"); };
+    const clearMsg = (id) => { const el = document.getElementById(id); el.textContent = ""; el.className = "msg"; };
+    const todayISO = () => new Date().toISOString().split("T")[0];
+
+    function buildProductUid(category, name, unit) {
+      const clean = (v) => (v || "").trim().replace(/\s+/g, " ");
+      return `${clean(category) || "Other"}_${clean(name)}_${clean(unit)}`;
+    }
+
+    function normalizeItemKey(category, name, unit) {
+      const norm = (v) => (v || "").trim().replace(/\s+/g, " ").toLowerCase();
+      return `${norm(category)}||${norm(name)}||${norm(unit)}`;
+    }
+
+    function formatSupabaseError(prefix, err) {
+      if (!err) return `${prefix}: Unknown error.`;
+      const parts = [err.message || String(err)];
+      if (err.code) parts.push(`code=${err.code}`);
+      if (err.details) parts.push(`details=${err.details}`);
+      if (err.hint) parts.push(`hint=${err.hint}`);
+      if (err.statusCode) parts.push(`status=${err.statusCode}`);
+      return `${prefix}: ${parts.join(" | ")}`;
+    }
+
+    function showAppError(message) {
+      showMsg("app-msg", message, false);
+      document.querySelector(".msg-bar")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    function generateStocktakingRef() {
+      const d = todayISO().replace(/-/g, "");
+      const rand = Math.floor(1000 + Math.random() * 9000);
+      return `FM-${d}-${rand}`;
+    }
+
+    document.getElementById("in-date").value = todayISO();
+    document.getElementById("out-date").value = todayISO();
+    document.getElementById("stk-date").value = todayISO();
+    document.getElementById("shp-date").value = todayISO();
+    document.getElementById("hr-date").value = todayISO();
+    document.getElementById("hs-date").value = todayISO();
+    document.getElementById("stk-ref").value = generateStocktakingRef();
+    document.getElementById("btn-regen-ref").addEventListener("click", () => {
+      document.getElementById("stk-ref").value = generateStocktakingRef();
+    });
+
+    async function ensureAdminExportBackend() {
+      if (currentProfile?.role !== "admin") {
+        showAppError("Export is restricted to administrators only.");
+        return false;
+      }
+      const { error } = await sb.rpc("assert_admin_export");
+      if (error) {
+        showAppError(formatSupabaseError("Backend denied export permission", error));
+        return false;
+      }
+      return true;
+    }
+
+    function downloadXlsx(rows, sheetName, filePrefix, headers = null, colWidths = null) {
+      if (typeof XLSX === "undefined") {
+        return showAppError("Excel exporter library failed to load. Check internet connection.");
+      }
+      const safeRows = rows.length
+        ? rows
+        : [headers ? Object.fromEntries(headers.map((h, i) => [h, i === 0 ? "No records match the active filter." : ""])) : { Info: "No records match the active filter." }];
+      const ws = headers
+        ? XLSX.utils.json_to_sheet(safeRows, { header: headers })
+        : XLSX.utils.json_to_sheet(safeRows);
+      if (Array.isArray(colWidths) && colWidths.length) {
+        ws["!cols"] = colWidths.map(wch => ({ wch }));
+      }
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
+      XLSX.writeFile(wb, `${filePrefix}_${todayISO()}.xlsx`);
+    }
+
+    function getFilteredDashboardRows() {
+      const storeId = document.getElementById("filter-store").value;
+      const q = document.getElementById("filter-search").value.trim().toLowerCase();
+      const latestMap = new Map();
+      for (const row of latestStocktakingsCache) {
+        latestMap.set(`${row.store_id}::${row.product_id}`, row);
+      }
+
+      return balancesCache
+        .filter(r => Number(r.current_balance) > 0)
+        .filter(r => (!storeId || r.store_id === storeId) && (!q || `${r.product_name} ${r.sku || ""} ${r.category || ""}`.toLowerCase().includes(q)))
+        .map(r => {
+          const book = Number(r.current_balance);
+          const latest = latestMap.get(`${r.store_id}::${r.product_id}`);
+          if (!latest) return { ...r, book, physical: null, variance: null, status: "NOT COUNTED", priority: 3, absVar: 0 };
+          const physical = Number(latest.physical_balance);
+          const variance = physical - book;
+          if (variance < 0) return { ...r, book, physical, variance, status: "SHORTAGE", priority: 0, absVar: Math.abs(variance) };
+          if (variance > 0) return { ...r, book, physical, variance, status: "EXCESS", priority: 1, absVar: Math.abs(variance) };
+          return { ...r, book, physical, variance: 0, status: "MATCHED", priority: 2, absVar: 0 };
+        })
+        .sort((a, b) => {
+          if (a.priority !== b.priority) return a.priority - b.priority;
+          if (a.priority === 0 || a.priority === 1) return b.absVar - a.absVar;
+          return `${a.store_name} ${a.product_name}`.localeCompare(`${b.store_name} ${b.product_name}`);
+        });
+    }
+
+    function getFilteredStocktakingRows() {
+      const q = document.getElementById("stk-search").value.trim().toLowerCase();
+      const storeFilter = currentProfile.role === "admin" ? document.getElementById("stk-filter-store").value : currentProfile.assigned_store_id;
+      const dateFilter = document.getElementById("stk-filter-date").value;
+      const sortDir = document.getElementById("stk-sort-date").value;
+      const prodById = new Map(productsCache.map(p => [p.id, p]));
+
+      return stocktakingsCache
+        .filter(r => {
+          if (currentProfile.role !== "admin" && r.store_id !== currentProfile.assigned_store_id) return false;
+          if (storeFilter && r.store_id !== storeFilter) return false;
+          if (dateFilter && r.stocktaking_date !== dateFilter) return false;
+          if (q) {
+            const pName = (prodById.get(r.product_id)?.name || "").toLowerCase();
+            const pUid = (prodById.get(r.product_id)?.sku || "").toLowerCase();
+            const ref = (r.reference_no || "").toLowerCase();
+            if (!ref.includes(q) && !pName.includes(q) && !pUid.includes(q)) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => {
+          const cmp = a.stocktaking_date.localeCompare(b.stocktaking_date) || b.submitted_at.localeCompare(a.submitted_at);
+          return sortDir === "asc" ? cmp : -cmp;
+        });
+    }
+
+    async function exportDashboardExcel() {
+      clearMsg("app-msg");
+      if (!(await ensureAdminExportBackend())) return;
+      const headers = ["Store Name", "SKU", "Item Name", "Category", "Unit", "Book Balance", "Physical Balance", "Variance", "Status"];
+      const rows = getFilteredDashboardRows().map(r => ({
+        "Store Name": r.store_name, "SKU": r.sku || "", "Item Name": r.product_name, "Category": r.category || "",
+        "Unit": r.unit, "Book Balance": r.book, "Physical Balance": r.physical === null ? "" : r.physical,
+        "Variance": r.variance === null ? "" : r.variance, "Status": r.status
+      }));
+      downloadXlsx(rows, "Dashboard Reporting", "FM_Dashboard_Reporting", headers, [22, 28, 22, 16, 14, 15, 17, 14, 15]);
+      showMsg("app-msg", "Exported Dashboard and Reporting (.xlsx).", true);
+    }
+
+    async function exportInflowExcel() {
+      clearMsg("app-msg");
+      if (!(await ensureAdminExportBackend())) return;
+      const rows = movementsCache.filter(m => m.movement_type === "IN").map(m => ({
+        "Date": m.movement_date, "Store": m.stores?.name || "", "Source": m.counterparty_label || "External",
+        "UID": m.products?.sku || "", "Item Name": m.products?.name || "", "Quantity": Number(m.quantity), "Reference No.": m.reference_no || ""
+      }));
+      downloadXlsx(rows, "Inventory Inflow", "FM_Inventory_Inflow");
+      showMsg("app-msg", "Exported Inventory Inflow (.xlsx).", true);
+    }
+
+    async function exportOutflowExcel() {
+      clearMsg("app-msg");
+      if (!(await ensureAdminExportBackend())) return;
+      const rows = movementsCache.filter(m => m.movement_type === "OUT").map(m => ({
+        "Date": m.movement_date, "Store": m.stores?.name || "", "Destination": m.counterparty_label || "External",
+        "UID": m.products?.sku || "", "Item Name": m.products?.name || "", "Quantity": Number(m.quantity), "Reference No.": m.reference_no || ""
+      }));
+      downloadXlsx(rows, "Inventory Outflow", "FM_Inventory_Outflow");
+      showMsg("app-msg", "Exported Inventory Outflow (.xlsx).", true);
+    }
+
+    async function exportPhysicalBalanceExcel() {
+      clearMsg("app-msg");
+      if (!(await ensureAdminExportBackend())) return;
+      const storeNameById = new Map(storeDirectory.map(s => [s.id, s.name]));
+      const prodById = new Map(productsCache.map(p => [p.id, p]));
+      const rows = getFilteredStocktakingRows().map(r => {
+        const p = prodById.get(r.product_id);
+        return {
+          "Reference Number": r.reference_no, "Stocktaking Date": r.stocktaking_date, "Store": storeNameById.get(r.store_id) || "",
+          "UID": p?.sku || "", "Item Name": p?.name || "", "Physical Balance": Number(r.physical_balance),
+          "Recorded By": r.recorded_by === currentProfile.id ? currentProfile.full_name : (r.recorded_by || "").slice(0, 8),
+          "Submitted At": new Date(r.submitted_at).toLocaleString(), "Notes": r.notes || ""
+        };
+      });
+      downloadXlsx(rows, "Physical Balance", "FM_Physical_Balance");
+      showMsg("app-msg", "Exported Physical Balance (.xlsx).", true);
+    }
+
+    async function exportShipmentsExcel() {
+      clearMsg("app-msg");
+      if (!(await ensureAdminExportBackend())) return;
+      const storeNameById = new Map(storeDirectory.map(s => [s.id, s.name]));
+      const rows = shipmentsCache.map(s => ({
+        "Waybill Ref": s.waybill_ref || "", "Transaction Date": s.transaction_date || "", "Source Store": storeNameById.get(s.store_id) || "",
+        "Destination Type": s.destination_type || "", "Destination Location": s.destination_location || "", "Truck Reg No.": s.truck_reg_no || "",
+        "Transporter": s.transporter_name || "", "Driver": s.driver_name || "", "Driver Phone": s.driver_phone || "",
+        "Source Category": s.stock_source_category || "", "Total Bags": Number(s.total_quantity_bags ?? 0),
+        "Total Weight (kg)": Number(s.total_weight_kg ?? 0), "Overall Avg (kg/Bag)": Number(s.overall_avg_weight_kg ?? 0),
+        "Waybill Attached": s.waybill_storage_path ? "Yes" : "No",
+        "Recorded By": s.recorded_by === currentProfile.id ? currentProfile.full_name : (s.recorded_by || "").slice(0, 8),
+        "Submitted At": s.submitted_at ? new Date(s.submitted_at).toLocaleString() : ""
+      }));
+      downloadXlsx(rows, "Shipment History", "FM_Shipment_Management");
+      showMsg("app-msg", "Exported Shipment Management (.xlsx).", true);
+    }
+
+    function getFilteredHarvestRows() {
+      const storeId = currentProfile.role === "admin"
+        ? document.getElementById("h-filter-store").value
+        : currentProfile.assigned_store_id;
+      const q = document.getElementById("h-filter-search").value.trim().toLowerCase();
+      return harvestSummaryCache
+        .filter(r => currentProfile.role === "admin" || r.store_id === currentProfile.assigned_store_id)
+        .filter(r => (!storeId || r.store_id === storeId) && (!q || `${r.product_name} ${r.sku || ""} ${r.category || ""}`.toLowerCase().includes(q)));
+    }
+
+    async function exportHarvestDashboardExcel() {
+      clearMsg("app-msg");
+      if (!(await ensureAdminExportBackend())) return;
+      const headers = [
+        "Store Name",
+        "SKU",
+        "Item Name",
+        "Category",
+        "Unit",
+        "Book Balance",
+        "Physical Balance",
+        "Variance",
+        "Status"
+      ];
+      const rows = getFilteredHarvestRows().map(r => ({
+        "Store Name": r.store_name || "",
+        "SKU": r.sku || "",
+        "Item Name": r.product_name || "",
+        "Category": r.category || "",
+        "Unit": r.unit || "",
+        "Book Balance": Number(r.book_balance ?? 0),
+        "Physical Balance": r.latest_physical_count === null || r.latest_physical_count === undefined ? "" : Number(r.latest_physical_count),
+        "Variance": r.variance === null || r.variance === undefined ? "" : Number(r.variance),
+        "Status": r.variance_status || "NOT COUNTED"
+      }));
+      downloadXlsx(rows, "Harvest Dashboard", "FM_Harvest_Dashboard", headers, [22, 28, 22, 16, 14, 15, 17, 14, 15]);
+      showMsg("app-msg", "Exported Harvest Dashboard (.xlsx).", true);
+    }
+
+    async function exportHarvestReceiptsExcel() {
+      clearMsg("app-msg");
+      if (!(await ensureAdminExportBackend())) return;
+      const isAdmin = currentProfile?.role === "admin";
+      const storeFilter = isAdmin
+        ? document.getElementById("h-filter-store")?.value || ""
+        : currentProfile.assigned_store_id;
+      const storeNameById = new Map(storeDirectory.map(s => [s.id, s.name]));
+
+      const filteredReceipts = harvestReceiptsCache.filter(r => {
+        if (!isAdmin && r.store_id !== currentProfile.assigned_store_id) return false;
+        if (storeFilter && r.store_id !== storeFilter) return false;
+        return true;
+      });
+
+      const productSet = new Set();
+      const parsedRows = filteredReceipts.map(r => {
+        const qtyByProduct = new Map();
+        if (r.has_receipts) {
+          for (const item of r.harvest_receipt_items || []) {
+            const prodName = (item.products?.name || item.product_id || "Unknown").trim();
+            const qty = Number(item.bags_received || 0);
+            qtyByProduct.set(prodName, (qtyByProduct.get(prodName) || 0) + qty);
+            productSet.add(prodName);
+          }
+        }
+        return { receipt: r, qtyByProduct };
+      });
+
+      const productCols = Array.from(productSet).sort((a, b) => a.localeCompare(b));
+      const baseHeaders = ["Ref", "Date", "Store", "Received Today?"];
+      const headers = [...baseHeaders, ...productCols];
+
+      const rows = parsedRows.map(({ receipt: r, qtyByProduct }) => {
+        const row = {
+          "Ref": r.receipt_ref || "",
+          "Date": r.transaction_date || "",
+          "Store": storeNameById.get(r.store_id) || "",
+          "Received Today?": r.has_receipts ? "Yes" : "No"
+        };
+        for (const prodName of productCols) {
+          row[prodName] = r.has_receipts ? Number(qtyByProduct.get(prodName) ?? 0) : 0;
+        }
+        return row;
+      });
+
+      const colWidths = [22, 14, 22, 16, ...productCols.map(name => Math.max(14, Math.min(28, name.length + 4)))];
+
+      downloadXlsx(rows, "Harvest Daily Receipts", "FM_Harvest_Daily_Receipts", headers, colWidths);
+      showMsg("app-msg", "Exported Harvest Daily Receipts (.xlsx) with separate product columns.", true);
+    }
+
+    function switchHarvestTab(tab) {
+      if (tab === "transfers" && currentProfile?.role !== "admin") tab = "dashboard";
+      ["dashboard", "receipts", "stocktaking", "transfers"].forEach(t => {
+        document.getElementById("hsub-" + t).classList.toggle("hidden", t !== tab);
+        document.getElementById("htab-" + t).classList.toggle("active", t === tab);
+      });
+    }
+
+    function initHarvestControls() {
+      const opts = Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("");
+      ["hr-count", "hs-count"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && !el.options.length) el.innerHTML = opts;
+      });
+      renderHarvestReceiptRows(Number(document.getElementById("hr-count").value || 1));
+      renderHarvestStocktakingRows(Number(document.getElementById("hs-count").value || 1));
+      updateHarvestReceiptVisibility();
+    }
+
+    function updateHarvestReceiptVisibility() {
+      const isYes = document.getElementById("hr-has-receipts").value === "YES";
+      document.getElementById("hr-count-wrap").classList.toggle("hidden", !isYes);
+      document.getElementById("hr-items-wrap").classList.toggle("hidden", !isYes);
+    }
+
+    function renderHarvestReceiptRows(count) {
+      const prodOpts = productsCache.length
+        ? productsCache.map(p => `<option value="${p.id}">${p.sku || ""} — ${p.name} (${p.unit})</option>`).join("")
+        : `<option value="">Loading items...</option>`;
+      document.getElementById("hr-items-wrap").innerHTML = Array.from({ length: count }, (_, idx) => `
+        <div class="grid-form hr-line-row" style="margin-bottom:10px;padding:10px;border:1px solid var(--border);border-radius:10px;background:#f8fafc;">
+          <div class="search-pick">
+            <label>Variety ${idx + 1} — Search &amp; Select Product</label>
+            <input type="text" class="hr-search" placeholder="Type item name or UID..." oninput="filterShipmentSelect(this)" />
+            <select class="hr-product">${prodOpts}</select>
+          </div>
+          <div>
+            <label>Bags Received Today</label>
+            <input type="number" step="0.01" min="0.01" class="hr-qty" placeholder="e.g. 50" />
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderHarvestStocktakingRows(count) {
+      const prodOpts = productsCache.length
+        ? productsCache.map(p => `<option value="${p.id}">${p.sku || ""} — ${p.name} (${p.unit})</option>`).join("")
+        : `<option value="">Loading items...</option>`;
+      document.getElementById("hs-items-wrap").innerHTML = Array.from({ length: count }, (_, idx) => `
+        <div class="grid-form hs-line-row" style="margin-bottom:10px;padding:10px;border:1px solid var(--border);border-radius:10px;background:#f8fafc;">
+          <div class="search-pick">
+            <label>Variety ${idx + 1} — Search &amp; Select Product</label>
+            <input type="text" class="hs-search" placeholder="Type item name or UID..." oninput="filterShipmentSelect(this)" />
+            <select class="hs-product">${prodOpts}</select>
+          </div>
+          <div>
+            <label>Physical Count (Bags)</label>
+            <input type="number" step="0.01" min="0" class="hs-qty" placeholder="0 or greater" />
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderHarvestDashboard() {
+      const isAdmin = currentProfile?.role === "admin";
+      document.getElementById("btn-export-harvest").classList.toggle("hidden", !isAdmin);
+      document.getElementById("btn-export-harvest-receipts").classList.toggle("hidden", !isAdmin);
+      document.getElementById("htab-transfers").classList.toggle("hidden", !isAdmin);
+
+      document.getElementById("hsub-received").textContent = isAdmin
+        ? "Total bags received across all stores and varieties"
+        : "Total bags received across all varieties";
+      document.getElementById("hsub-physical").textContent = isAdmin
+        ? "Total bags counted across all stores and varieties"
+        : "Total bags counted across all varieties";
+
+      const rows = getFilteredHarvestRows();
+      const uniqueOpenVarKeys = new Set(
+        rows.filter(r => r.variance_status === "SHORTAGE" || r.variance_status === "EXCESS").map(r => `${r.store_id}::${r.product_id}`)
+      );
+      const uniqueProdKeys = new Set(rows.map(r => `${r.store_id}::${r.product_id}`));
+
+      const totalReceived = rows.reduce((s, r) => s + Number(r.total_received || 0), 0);
+      const totalTransferred = rows.reduce((s, r) => s + Number(r.total_transferred || 0), 0);
+      const totalBook = rows.reduce((s, r) => s + Number(r.book_balance || 0), 0);
+      const countedRows = rows.filter(r => r.latest_physical_count !== null && r.latest_physical_count !== undefined);
+      const totalPhysical = countedRows.reduce((s, r) => s + Number(r.latest_physical_count || 0), 0);
+
+      const hasAnyPhysicalCount = countedRows.length > 0;
+      const summaryVariance = hasAnyPhysicalCount ? (totalPhysical - totalBook) : null;
+
+      document.getElementById("hstat-open-var").textContent = uniqueOpenVarKeys.size;
+      document.getElementById("hstat-products").textContent = uniqueProdKeys.size;
+      document.getElementById("hstat-received").textContent = totalReceived.toLocaleString();
+      document.getElementById("hstat-physical").textContent = totalPhysical.toLocaleString();
+      document.getElementById("hstat-transferred").textContent = totalTransferred.toLocaleString();
+      document.getElementById("hstat-book").textContent = totalBook.toLocaleString();
+
+      if (summaryVariance === null) {
+        document.getElementById("hstat-variance").textContent = "NOT COUNTED";
+        document.getElementById("hsub-variance").textContent = "No physical count recorded yet";
+      } else {
+        const statusLbl = summaryVariance < 0 ? "SHORTAGE" : summaryVariance > 0 ? "EXCESS" : "MATCHED";
+        document.getElementById("hstat-variance").textContent = `${formatVariance(summaryVariance)} (${statusLbl})`;
+        document.getElementById("hsub-variance").textContent = "Physical Count Summary − Book Balance Summary";
+      }
+
+      document.getElementById("harvest-balance-rows").innerHTML = rows.length ? rows.map(r => {
+        const status = r.variance_status || "NOT COUNTED";
+        const badgeClass =
+          status === "SHORTAGE" ? "badge-shortage" :
+          status === "EXCESS" ? "badge-excess" :
+          status === "MATCHED" ? "badge-matched" : "badge-uncounted";
+        const physText = (r.latest_physical_count === null || r.latest_physical_count === undefined)
+          ? "–" : Number(r.latest_physical_count).toLocaleString();
+        const varText = (r.variance === null || r.variance === undefined)
+          ? "–" : `<strong>${formatVariance(Number(r.variance))}</strong>`;
+        return `
+          <tr>
+            <td>${r.store_name}</td>
+            <td>${r.sku || "—"}</td>
+            <td>${r.product_name}</td>
+            <td>${r.category || "—"}</td>
+            <td>${r.unit}</td>
+            <td><strong>${Number(r.book_balance || 0).toLocaleString()}</strong></td>
+            <td>${physText}</td>
+            <td>${varText}</td>
+            <td><span class="badge ${badgeClass}">${status}</span></td>
+          </tr>
+        `;
+      }).join("") : `<tr><td colspan="9">No harvest records match the active filter.</td></tr>`;
+
+      const receiptRows = harvestReceiptsCache.filter(r => isAdmin || r.store_id === currentProfile.assigned_store_id);
+      const storeNameById = new Map(storeDirectory.map(s => [s.id, s.name]));
+      document.getElementById("harvest-receipt-rows").innerHTML = receiptRows.length ? receiptRows.map(r => {
+        const itemsTxt = r.has_receipts
+          ? (r.harvest_receipt_items || []).map(i => `${i.products?.name || i.product_id}: ${Number(i.bags_received).toLocaleString()}`).join(", ") || "—"
+          : "No bags received (0)";
+        const by = r.recorded_by === currentProfile.id ? currentProfile.full_name : (r.recorded_by || "").slice(0, 8);
+        return `<tr><td><strong>${r.receipt_ref}</strong></td><td>${r.transaction_date}</td><td>${storeNameById.get(r.store_id) || "—"}</td><td>${r.has_receipts ? "Yes" : "No"}</td><td>${itemsTxt}</td><td>${by}</td></tr>`;
+      }).join("") : `<tr><td colspan="6">No harvest daily receipts recorded yet.</td></tr>`;
+
+      const prodById = new Map(productsCache.map(p => [p.id, p]));
+      const stkRows = harvestStocktakingsCache.filter(r => isAdmin || r.store_id === currentProfile.assigned_store_id);
+      document.getElementById("harvest-stocktaking-rows").innerHTML = stkRows.length ? stkRows.map(r => {
+        const p = prodById.get(r.product_id);
+        return `<tr><td><strong>${r.stocktaking_ref}</strong></td><td>${r.transaction_date}</td><td>${storeNameById.get(r.store_id) || "—"}</td><td>${p ? `${p.sku || ""} — ${p.name}` : r.product_id}</td><td><strong>${Number(r.physical_count).toLocaleString()}</strong></td><td>${new Date(r.submitted_at).toLocaleString()}</td></tr>`;
+      }).join("") : `<tr><td colspan="6">No harvest physical stocktakings recorded yet.</td></tr>`;
+
+      if (isAdmin) {
+        const transferable = harvestSummaryCache.filter(r => Number(r.book_balance) > 0);
+        document.getElementById("harvest-transfer-rows").innerHTML = transferable.length ? transferable.map(r => {
+          const avail = Number(r.book_balance);
+          const key = `${r.store_id}::${r.product_id}`;
+          const busy = harvestTransferBusy.has(key);
+          return `
+            <tr>
+              <td>${r.store_name}</td>
+              <td>${r.sku || ""} — ${r.product_name}</td>
+              <td><strong>${avail.toLocaleString()}</strong></td>
+              <td><strong>${avail.toLocaleString()}</strong></td>
+              <td><input type="number" step="0.01" min="0.01" max="${avail}" id="ht-qty-${r.store_id}-${r.product_id}" placeholder="0.00" style="width:130px;" /></td>
+              <td><button type="button" class="btn btn-sm" ${busy ? "disabled" : ""} onclick="approveHarvestTransfer('${r.store_id}','${r.product_id}',${avail})">${busy ? "Approving..." : "Approve"}</button></td>
+            </tr>
+          `;
+        }).join("") : `<tr><td colspan="6">No available harvest balance ready for transfer.</td></tr>`;
+
+        document.getElementById("harvest-transfer-history-rows").innerHTML = harvestTransfersCache.length ? harvestTransfersCache.map(t => `
+          <tr>
+            <td><strong>${t.transfer_ref}</strong></td>
+            <td>${storeNameById.get(t.store_id) || "—"}</td>
+            <td>${t.products?.name || t.product_id}</td>
+            <td><strong>${Number(t.quantity_transferred).toLocaleString()}</strong></td>
+            <td><span class="badge badge-matched">${t.status}</span></td>
+            <td>${new Date(t.approved_at).toLocaleString()}</td>
+          </tr>
+        `).join("") : `<tr><td colspan="6">No approved harvest transfers yet.</td></tr>`;
+      }
+    }
+
+    async function approveHarvestTransfer(storeId, productId, availableBalance) {
+      clearMsg("app-msg");
+      if (currentProfile?.role !== "admin") return showAppError("Only administrators can approve harvest transfers.");
+      const key = `${storeId}::${productId}`;
+      if (harvestTransferBusy.has(key)) return;
+
+      const inputEl = document.getElementById(`ht-qty-${storeId}-${productId}`);
+      const qty = Number(inputEl?.value);
+      if (!Number.isFinite(qty) || qty <= 0) {
+        return showAppError("Approval failed: Enter a valid transfer quantity greater than zero.");
+      }
+      if (qty > Number(availableBalance)) {
+        return showAppError("Approval failed: The quantity entered exceeds the available harvest balance.");
+      }
+
+      harvestTransferBusy.add(key);
+      renderHarvestDashboard();
+      try {
+        const { data: transferId, error } = await sb.rpc("approve_harvest_transfer", {
+          p_store_id: storeId,
+          p_product_id: productId,
+          p_quantity: qty,
+          p_notes: null
+        });
+        if (error) throw error;
+        showMsg("app-msg", `Harvest transfer approved (ID: ${transferId}). ${qty} bags added to Main Inventory.`, true);
+        await syncAllData(false);
+      } catch (err) {
+        showAppError(formatSupabaseError("Harvest transfer approval failed", err));
+      } finally {
+        harvestTransferBusy.delete(key);
+        renderHarvestDashboard();
+      }
+    }
+
+    document.getElementById("hr-has-receipts").addEventListener("change", updateHarvestReceiptVisibility);
+    document.getElementById("hr-count").addEventListener("change", e => renderHarvestReceiptRows(Number(e.target.value)));
+    document.getElementById("hs-count").addEventListener("change", e => renderHarvestStocktakingRows(Number(e.target.value)));
+    document.getElementById("h-filter-store").addEventListener("change", renderHarvestDashboard);
+    document.getElementById("h-filter-search").addEventListener("input", renderHarvestDashboard);
+
+    document.getElementById("harvest-receipt-form").addEventListener("submit", async e => {
+      e.preventDefault();
+      if (harvestSubmitting) return;
+      clearMsg("app-msg");
+
+      const storeId = currentProfile.role === "admin" ? document.getElementById("hr-store").value : currentProfile.assigned_store_id;
+      const txDate = document.getElementById("hr-date").value;
+      const hasReceipts = document.getElementById("hr-has-receipts").value === "YES";
+      const notes = document.getElementById("hr-notes").value.trim() || null;
+
+      if (!storeId || !txDate) return showAppError("Store Name and Transaction Date are required.");
+      if (currentProfile.role !== "admin" && storeId !== currentProfile.assigned_store_id) {
+        return showAppError("Unauthorised: you can only submit harvest receipts for your assigned store.");
+      }
+
+      const items = [];
+      if (hasReceipts) {
+        const seen = new Set();
+        for (const row of document.querySelectorAll(".hr-line-row")) {
+          const prodId = row.querySelector(".hr-product").value;
+          const bags = Number(row.querySelector(".hr-qty").value);
+          if (!prodId) return showAppError("Please select a product for every variety row.");
+          if (seen.has(prodId)) return showAppError("Duplicate product selected in the same daily receipt is not allowed.");
+          seen.add(prodId);
+          if (!Number.isFinite(bags) || bags <= 0) return showAppError("Bags Received Today must be greater than zero.");
+          items.push({ product_id: prodId, bags_received: bags });
+        }
+        if (!items.length) return showAppError("At least one product variety is required when YES is selected.");
+      }
+
+      harvestSubmitting = true;
+      const btn = document.getElementById("btn-submit-hr");
+      btn.disabled = true;
+      try {
+        const ref = `HR-${todayISO().replace(/-/g, "")}-${Math.floor(1000 + Math.random() * 9000)}`;
+        const { data: rec, error: recErr } = await sb.from("harvest_receipts").insert({
+          receipt_ref: ref,
+          transaction_date: txDate,
+          store_id: storeId,
+          has_receipts: hasReceipts,
+          notes,
+          recorded_by: currentProfile.id
+        }).select("id").single();
+        if (recErr) throw recErr;
+
+        if (hasReceipts && items.length) {
+          const { error: itemErr } = await sb.from("harvest_receipt_items").insert(
+            items.map(it => ({ receipt_id: rec.id, product_id: it.product_id, bags_received: it.bags_received }))
+          );
+          if (itemErr) throw itemErr;
+        }
+
+        showMsg("app-msg", `Harvest daily receipt ${ref} saved (remains in Harvest Management until approved).`, true);
+        document.getElementById("hr-notes").value = "";
+        renderHarvestReceiptRows(Number(document.getElementById("hr-count").value || 1));
+        await syncAllData(false);
+      } catch (err) {
+        showAppError(formatSupabaseError("Harvest receipt failed", err));
+      } finally {
+        harvestSubmitting = false;
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById("harvest-stocktaking-form").addEventListener("submit", async e => {
+      e.preventDefault();
+      if (harvestSubmitting) return;
+      clearMsg("app-msg");
+
+      const storeId = currentProfile.role === "admin" ? document.getElementById("hs-store").value : currentProfile.assigned_store_id;
+      const txDate = document.getElementById("hs-date").value;
+      const notes = document.getElementById("hs-notes").value.trim() || null;
+
+      if (!storeId || !txDate) return showAppError("Store Name and Transaction Date are required.");
+      if (currentProfile.role !== "admin" && storeId !== currentProfile.assigned_store_id) {
+        return showAppError("Unauthorised: you can only submit harvest stocktaking for your assigned store.");
+      }
+
+      const seen = new Set();
+      const rowsToInsert = [];
+      const ref = `HS-${todayISO().replace(/-/g, "")}-${Math.floor(1000 + Math.random() * 9000)}`;
+      for (const row of document.querySelectorAll(".hs-line-row")) {
+        const prodId = row.querySelector(".hs-product").value;
+        const count = Number(row.querySelector(".hs-qty").value);
+        if (!prodId) return showAppError("Please select a product for every variety row.");
+        if (seen.has(prodId)) return showAppError("Duplicate product selected in the same stocktaking submission is not allowed.");
+        seen.add(prodId);
+        if (!Number.isFinite(count) || count < 0) return showAppError("Physical Count (Bags) cannot be negative.");
+        rowsToInsert.push({
+          stocktaking_ref: ref,
+          transaction_date: txDate,
+          store_id: storeId,
+          product_id: prodId,
+          physical_count: count,
+          notes,
+          recorded_by: currentProfile.id
+        });
+      }
+      if (!rowsToInsert.length) return showAppError("At least one product row is required.");
+
+      harvestSubmitting = true;
+      const btn = document.getElementById("btn-submit-hs");
+      btn.disabled = true;
+      try {
+        const { error } = await sb.from("harvest_stocktakings").insert(rowsToInsert);
+        if (error) throw error;
+        showMsg("app-msg", `Harvest physical stocktaking ${ref} saved as latest snapshot (history preserved).`, true);
+        document.getElementById("hs-notes").value = "";
+        renderHarvestStocktakingRows(Number(document.getElementById("hs-count").value || 1));
+        await syncAllData(false);
+      } catch (err) {
+        showAppError(formatSupabaseError("Harvest stocktaking failed", err));
+      } finally {
+        harvestSubmitting = false;
+        btn.disabled = false;
+      }
+    });
+
+    function getAvailableBalance(storeId, productId) {
+      const row = balancesCache.find(r => r.store_id === storeId && r.product_id === productId);
+      return row ? Number(row.current_balance) : 0;
+    }
+
+    function updateOutflowHint() {
+      const storeId = document.getElementById("out-store").value;
+      const prodId = document.getElementById("out-product").value;
+      const bal = (storeId && prodId) ? getAvailableBalance(storeId, prodId) : 0;
+      document.getElementById("out-avail-hint").textContent = `Available book balance: ${bal.toLocaleString()}`;
+    }
+
+    function populateSearchSelect(selectId, query) {
+      const q = (query || "").trim().toLowerCase();
+      const filtered = productsCache.filter(p => !q || `${p.sku || ""} ${p.name} ${p.category || ""}`.toLowerCase().includes(q));
+      const el = document.getElementById(selectId);
+      const prev = el.value;
+      el.innerHTML = filtered.length
+        ? filtered.map(p => `<option value="${p.id}">${p.sku || ""} — ${p.name} (${p.unit})</option>`).join("")
+        : `<option value="">No matching items</option>`;
+      if (filtered.some(p => p.id === prev)) el.value = prev;
+      if (selectId === "out-product") updateOutflowHint();
+    }
+
+    document.getElementById("in-product-search").addEventListener("input", e => populateSearchSelect("in-product", e.target.value));
+    document.getElementById("out-product-search").addEventListener("input", e => populateSearchSelect("out-product", e.target.value));
+    document.getElementById("stk-product-search").addEventListener("input", e => populateSearchSelect("stk-product", e.target.value));
+    document.getElementById("out-product").addEventListener("change", updateOutflowHint);
+    document.getElementById("out-store").addEventListener("change", updateOutflowHint);
+
+    document.getElementById("in-source-type").addEventListener("change", e => {
+      document.getElementById("in-source-store-wrap").classList.toggle("hidden", e.target.value !== "STORE");
+    });
+
+    document.getElementById("out-dest-type").addEventListener("change", e => {
+      document.getElementById("out-dest-store-wrap").classList.toggle("hidden", e.target.value !== "STORE");
+    });
+
+    function initShipmentCounts() {
+      const opts = Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("");
+      ["shp-proc-count", "shp-rec-count", "shp-d1-count", "shp-d2-count"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && !el.options.length) el.innerHTML = opts;
+      });
+      renderShipmentRows("shp-proc-rows", "PROCUREMENT", Number(document.getElementById("shp-proc-count").value || 1));
+      renderShipmentRows("shp-rec-rows", "RECOVERY", Number(document.getElementById("shp-rec-count").value || 1));
+      renderShipmentRows("shp-d1-rows", "PROCUREMENT", Number(document.getElementById("shp-d1-count").value || 1));
+      renderShipmentRows("shp-d2-rows", "RECOVERY", Number(document.getElementById("shp-d2-count").value || 1));
+      updateShipmentVisibility();
+    }
+
+    function syncShipmentRowsPreserveInputs() {
+      const pairs = [
+        ["shp-proc-rows", "PROCUREMENT", "shp-proc-count"],
+        ["shp-rec-rows", "RECOVERY", "shp-rec-count"],
+        ["shp-d1-rows", "PROCUREMENT", "shp-d1-count"],
+        ["shp-d2-rows", "RECOVERY", "shp-d2-count"]
+      ];
+      for (const [boxId, cat, countId] of pairs) {
+        const box = document.getElementById(boxId);
+        const existing = Array.from(box.querySelectorAll(".shp-line-row")).map(row => ({
+          search: row.querySelector(".shp-search")?.value || "",
+          productId: row.querySelector(".shp-product")?.value || "",
+          qty: row.querySelector(".shp-qty")?.value || "",
+          weight: row.querySelector(".shp-weight")?.value || ""
+        }));
+        const count = Number(document.getElementById(countId)?.value || 1);
+        renderShipmentRows(boxId, cat, count);
+        const newRows = Array.from(box.querySelectorAll(".shp-line-row"));
+        newRows.forEach((row, i) => {
+          const prev = existing[i];
+          if (!prev) return;
+          const searchEl = row.querySelector(".shp-search");
+          searchEl.value = prev.search;
+          filterShipmentSelect(searchEl);
+          if (prev.productId) row.querySelector(".shp-product").value = prev.productId;
+          row.querySelector(".shp-qty").value = prev.qty;
+          row.querySelector(".shp-weight").value = prev.weight;
+        });
+      }
+      recalcShipmentSummary();
+    }
+
+    function renderShipmentRows(containerId, sourceCategory, count) {
+      const wrap = document.getElementById(containerId);
+      if (!wrap) return;
+      const prodOpts = productsCache.length
+        ? productsCache.map(p => `<option value="${p.id}">${p.sku || ""} — ${p.name} (${p.unit})</option>`).join("")
+        : `<option value="">Loading items...</option>`;
+
+      wrap.innerHTML = Array.from({ length: count }, (_, idx) => `
+        <div class="grid-form shp-line-row" data-source="${sourceCategory}" style="margin-bottom:10px;padding:10px;border:1px solid var(--border);border-radius:10px;background:#fff;">
+          <div class="search-pick">
+            <label>Row ${idx + 1} — Search Item</label>
+            <input type="text" class="shp-search" placeholder="Type item name or UID..." oninput="filterShipmentSelect(this)" />
+            <select class="shp-product" required>${prodOpts}</select>
+          </div>
+          <div><label>Quantity Shipped (Bags)</label><input type="number" step="0.01" min="0.01" class="shp-qty" required oninput="recalcShipmentSummary()" /></div>
+          <div><label>Total Weight (kg)</label><input type="number" step="0.01" min="0.01" class="shp-weight" required oninput="recalcShipmentSummary()" /></div>
+          <div><label>Average Weight (kg/Bag)</label><input type="text" class="shp-avg" readonly value="0.00" /></div>
+        </div>
+      `).join("");
+      recalcShipmentSummary();
+    }
+
+    function filterShipmentSelect(inputEl) {
+      const q = inputEl.value.trim().toLowerCase();
+      const sel = inputEl.parentElement.querySelector("select");
+      const prev = sel.value;
+      const matches = productsCache.filter(p => !q || `${p.sku || ""} ${p.name} ${p.category || ""}`.toLowerCase().includes(q));
+      sel.innerHTML = matches.length
+        ? matches.map(p => `<option value="${p.id}">${p.sku || ""} — ${p.name} (${p.unit})</option>`).join("")
+        : `<option value="">No matches</option>`;
+      if (matches.some(p => p.id === prev)) sel.value = prev;
+    }
+
+    function updateShipmentVisibility() {
+      const cat = document.getElementById("shp-source-cat").value;
+      document.getElementById("shp-sec-proc").classList.toggle("hidden", cat !== "Aggregation/Procurement");
+      document.getElementById("shp-sec-rec").classList.toggle("hidden", cat !== "Recovery");
+      document.getElementById("shp-sec-both").classList.toggle("hidden", cat !== "Both");
+      recalcShipmentSummary();
+    }
+
+    function collectActiveShipmentItems() {
+      const cat = document.getElementById("shp-source-cat").value;
+      const containers =
+        cat === "Aggregation/Procurement" ? [document.getElementById("shp-proc-rows")] :
+        cat === "Recovery" ? [document.getElementById("shp-rec-rows")] :
+        [document.getElementById("shp-d1-rows"), document.getElementById("shp-d2-rows")];
+
+      const items = [];
+      for (const box of containers) {
+        for (const row of box.querySelectorAll(".shp-line-row")) {
+          const source_category = row.dataset.source;
+          const product_id = row.querySelector(".shp-product").value;
+          const quantity_bags = Number(row.querySelector(".shp-qty").value);
+          const total_weight_kg = Number(row.querySelector(".shp-weight").value);
+          const avgEl = row.querySelector(".shp-avg");
+          const avg_weight_kg = quantity_bags > 0 ? total_weight_kg / quantity_bags : 0;
+          avgEl.value = quantity_bags > 0 && total_weight_kg > 0 ? avg_weight_kg.toFixed(2) : "0.00";
+          items.push({ source_category, product_id, quantity_bags, total_weight_kg, avg_weight_kg });
+        }
+      }
+      return items;
+    }
+
+    function recalcShipmentSummary() {
+      const items = collectActiveShipmentItems();
+      const totalQty = items.reduce((s, x) => s + (Number.isFinite(x.quantity_bags) ? x.quantity_bags : 0), 0);
+      const totalWeight = items.reduce((s, x) => s + (Number.isFinite(x.total_weight_kg) ? x.total_weight_kg : 0), 0);
+      const overallAvg = totalQty > 0 ? totalWeight / totalQty : 0;
+      document.getElementById("shp-sum-qty").textContent = totalQty.toLocaleString();
+      document.getElementById("shp-sum-weight").textContent = totalWeight.toLocaleString();
+      document.getElementById("shp-sum-avg").textContent = overallAvg.toFixed(2);
+    }
+
+    async function openWaybillSignedUrl(path) {
+      if (!path) return;
+      const { data, error } = await sb.storage.from("waybills").createSignedUrl(path, 120);
+      if (error) return showAppError(formatSupabaseError("Could not open waybill", error));
+      window.open(data.signedUrl, "_blank", "noopener");
+    }
+
+    async function viewShipmentDetails(id) {
+      const s = shipmentsCache.find(x => x.id === id);
+      if (!s) return;
+      const { data: lines } = await sb.from("shipment_items").select("source_category,qty_bags,weight_kg,avg_weight_kg,products(sku,name)").eq("shipment_id", id);
+      const storeName = storeDirectory.find(x => x.id === s.store_id)?.name || "—";
+      const lineSummary = (lines || []).map(l => `${l.source_category}: ${l.products?.name || ""} (${l.qty_bags} bags, ${l.weight_kg} kg, avg ${l.avg_weight_kg})`).join(" | ") || "—";
+      document.getElementById("stk-modal-title").textContent = `Shipment Details — ${s.waybill_ref}`;
+      document.getElementById("stk-modal-body").innerHTML = `
+        <div class="detail-item"><div class="k">Waybill Ref</div><div class="v">${s.waybill_ref}</div></div>
+        <div class="detail-item"><div class="k">Transaction Date</div><div class="v">${s.transaction_date}</div></div>
+        <div class="detail-item"><div class="k">Source Store</div><div class="v">${storeName}</div></div>
+        <div class="detail-item"><div class="k">Source Category</div><div class="v">${s.stock_source_category}</div></div>
+        <div class="detail-item"><div class="k">Destination</div><div class="v">${s.destination_type} — ${s.destination_location}</div></div>
+        <div class="detail-item"><div class="k">Truck Reg No.</div><div class="v">${s.truck_reg_no}</div></div>
+        <div class="detail-item"><div class="k">Transporter</div><div class="v">${s.transporter_name}</div></div>
+        <div class="detail-item"><div class="k">Driver</div><div class="v">${s.driver_name} (${s.driver_phone})</div></div>
+        <div class="detail-item" style="grid-column:1/-1;"><div class="k">Line Items</div><div class="v">${lineSummary}</div></div>
+      `;
+      document.getElementById("stk-modal").classList.remove("hidden");
+    }
+
+    document.getElementById("shp-source-cat").addEventListener("change", updateShipmentVisibility);
+    document.getElementById("shp-proc-count").addEventListener("change", e => renderShipmentRows("shp-proc-rows", "PROCUREMENT", Number(e.target.value)));
+    document.getElementById("shp-rec-count").addEventListener("change", e => renderShipmentRows("shp-rec-rows", "RECOVERY", Number(e.target.value)));
+    document.getElementById("shp-d1-count").addEventListener("change", e => renderShipmentRows("shp-d1-rows", "PROCUREMENT", Number(e.target.value)));
+    document.getElementById("shp-d2-count").addEventListener("change", e => renderShipmentRows("shp-d2-rows", "RECOVERY", Number(e.target.value)));
+
+    document.getElementById("shipment-form").addEventListener("submit", async e => {
+      e.preventDefault();
+      if (shipmentSubmitting) return;
+      clearMsg("app-msg");
+
+      if (!currentProfile?.id) return showAppError("Session expired. Please sign in again before submitting a shipment.");
+
+      const storeId = currentProfile.role === "admin" ? document.getElementById("shp-store").value : currentProfile.assigned_store_id;
+      const txDate = document.getElementById("shp-date").value;
+      const waybillRef = document.getElementById("shp-ref").value.trim();
+      const destType = document.getElementById("shp-dest-type").value;
+      const destLoc = document.getElementById("shp-dest-loc").value.trim();
+      const truckReg = document.getElementById("shp-truck").value.trim();
+      const transporter = document.getElementById("shp-transporter").value.trim();
+      const driverName = document.getElementById("shp-driver").value.trim();
+      const phone = document.getElementById("shp-phone").value.trim().replace(/\s+/g, "");
+      const sourceCat = document.getElementById("shp-source-cat").value;
+      const file = document.getElementById("shp-waybill")?.files?.[0];
+
+      if (!storeId || !txDate || !waybillRef || !destType || !destLoc || !truckReg || !transporter || !driverName || !sourceCat) {
+        return showAppError("Validation failed: Complete all required shipment fields.");
+      }
+      if (!/^[0-9]{11}$/.test(phone)) {
+        return showAppError("Validation failed: Driver's Phone Number must be exactly 11 digits (numbers only).");
+      }
+
+      const items = collectActiveShipmentItems();
+      if (!items.length) return showAppError("Validation failed: At least one product row is required.");
+      for (let i = 0; i < items.length; i++) {
+        const row = items[i];
+        if (!row.product_id) return showAppError(`Validation failed (Row ${i + 1}): Select a registered Item Name.`);
+        if (!Number.isFinite(row.quantity_bags) || row.quantity_bags <= 0) return showAppError(`Validation failed (Row ${i + 1}): Quantity must be > 0.`);
+        if (!Number.isFinite(row.total_weight_kg) || row.total_weight_kg <= 0) return showAppError(`Validation failed (Row ${i + 1}): Weight must be > 0.`);
+      }
+
+      const allowedTypes = ["application/pdf", "image/jpeg", "image/png"];
+      const ext = (file?.name?.split(".").pop() || "").toLowerCase();
+      const allowedExts = ["pdf", "jpg", "jpeg", "png"];
+      if (!file) return showAppError("Validation failed: Please attach a Waybill file.");
+      if (!allowedTypes.includes(file.type) && !allowedExts.includes(ext)) return showAppError("Validation failed: Use PDF, JPG, JPEG, or PNG.");
+      if (file.size === 0) return showAppError("Validation failed: The selected waybill file is empty.");
+
+      const reqByProd = new Map();
+      for (const it of items) reqByProd.set(it.product_id, (reqByProd.get(it.product_id) || 0) + it.quantity_bags);
+      for (const [prodId, reqQty] of reqByProd.entries()) {
+        const avail = getAvailableBalance(storeId, prodId);
+        if (reqQty > avail) {
+          const pName = productsCache.find(p => p.id === prodId)?.name || prodId;
+          return showAppError(`Stock check failed for ${pName}: available book balance is ${avail}, requested ${reqQty}.`);
+        }
+      }
+
+      const btn = document.getElementById("btn-submit-shipment");
+      const origText = btn.textContent;
+      shipmentSubmitting = true;
+      btn.disabled = true;
+      btn.textContent = "Uploading Waybill & Saving...";
+
+      let storagePath = null;
+      try {
+        const safeExt = allowedExts.includes(ext) ? ext : "bin";
+        const contentType = file.type || (safeExt === "pdf" ? "application/pdf" : safeExt === "png" ? "image/png" : "image/jpeg");
+        storagePath = `${storeId}/${Date.now()}_${waybillRef.replace(/[^a-zA-Z0-9_-]/g, "_")}.${safeExt}`;
+
+        const { error: upErr } = await sb.storage.from("waybills").upload(storagePath, file, { contentType, upsert: false });
+        if (upErr) throw new Error(formatSupabaseError("Waybill upload failed (bucket: waybills)", upErr));
+
+        btn.textContent = "Recording Shipment...";
+        const { data: shipmentId, error: rpcErr } = await sb.rpc("create_shipment_with_waybill", {
+          p_waybill_ref: waybillRef, p_transaction_date: txDate, p_store_id: storeId,
+          p_destination_type: destType, p_destination_location: destLoc, p_truck_reg_no: truckReg,
+          p_transporter_name: transporter, p_driver_name: driverName, p_driver_phone: phone,
+          p_stock_source_category: sourceCat, p_waybill_storage_path: storagePath,
+          p_waybill_file_name: file.name, p_waybill_mime_type: contentType, p_items: items
+        });
+
+        if (rpcErr) {
+          const { error: rmErr } = await sb.storage.from("waybills").remove([storagePath]);
+          throw new Error(formatSupabaseError("Shipment RPC failed", rpcErr) + (rmErr ? ` | cleanup warning: ${rmErr.message}` : " | uploaded waybill rolled back"));
+        }
+
+        showMsg("app-msg", `Shipment ${waybillRef} saved (ID: ${shipmentId}), stock deducted, and waybill attached.`, true);
+        e.target.reset();
+        document.getElementById("shp-date").value = todayISO();
+        initShipmentCounts();
+        await syncAllData(false);
+      } catch (err) {
+        showAppError(err?.message || "Shipment submission failed.");
+      } finally {
+        shipmentSubmitting = false;
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+    });
+
+    function renderModuleGrid() {
+      const isAdmin = currentProfile?.role === "admin";
+      document.getElementById("module-grid").innerHTML = MODULES.filter(m => !m.adminOnly || isAdmin).map(m => `
+        <article class="mod-card" onclick="openModule('${m.id}')">
+          <div>
+            <div class="mod-top">
+              <div class="mod-icon"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="${m.icon}"/></svg></div>
+              <div class="mod-title">${m.title}</div>
+              ${m.adminOnly ? `<span class="badge badge-admin" style="margin-left:auto;">Admin Only</span>` : ""}
+            </div>
+            <div class="mod-desc">${m.desc}</div>
+          </div>
+          <div class="mod-foot"><span>Open Module</span><span>&rsaquo;</span></div>
+        </article>
+      `).join("");
+    }
+
+    function applyAdminExportVisibility() {
+      const isAdmin = currentProfile?.role === "admin";
+      [
+        "btn-export-dashboard",
+        "btn-export-inflow",
+        "btn-export-outflow",
+        "btn-export-stocktaking",
+        "btn-export-shipment",
+        "btn-export-harvest",
+        "btn-export-harvest-receipts"
+      ].forEach(id => {
+        document.getElementById(id)?.classList.toggle("hidden", !isAdmin);
+      });
+    }
+
+    function openModule(id) {
+      clearMsg("app-msg");
+      if ((id === "items" || id === "stores") && currentProfile?.role !== "admin") return;
+      ["view-home","view-dashboard","view-inflow","view-outflow","view-stocktaking","view-shipment","view-harvest","view-items","view-stores","view-placeholder"].forEach(v => document.getElementById(v).classList.add("hidden"));
+      if (["home","dashboard","inflow","outflow","stocktaking","shipment","harvest","items","stores"].includes(id)) {
+        document.getElementById("view-" + id).classList.remove("hidden");
+        if (id === "outflow") updateOutflowHint();
+        if (id === "shipment") syncShipmentRowsPreserveInputs();
+        if (id === "harvest") {
+          switchHarvestTab("dashboard");
+          renderHarvestDashboard();
+        }
+        if (id === "stocktaking" && !document.getElementById("stk-ref").value) {
+          document.getElementById("stk-ref").value = generateStocktakingRef();
+        }
+      } else {
+        const mod = MODULES.find(m => m.id === id);
+        document.getElementById("ph-title").textContent = mod.title;
+        document.getElementById("ph-heading").textContent = mod.title + " — Coming Next";
+        document.getElementById("ph-desc").textContent = mod.desc;
+        document.getElementById("view-placeholder").classList.remove("hidden");
+      }
+    }
+
+    function formatVariance(val) {
+      if (val === 0) return "0";
+      return val > 0 ? `+${Number(val).toLocaleString()}` : Number(val).toLocaleString();
+    }
+
+    function renderDashboardTable() {
+      const enriched = getFilteredDashboardRows();
+      document.getElementById("stat-items").textContent = enriched.length;
+      document.getElementById("balance-rows").innerHTML = enriched.length ? enriched.map(r => {
+        const badgeClass =
+          r.status === "SHORTAGE" ? "badge-shortage" :
+          r.status === "EXCESS" ? "badge-excess" :
+          r.status === "MATCHED" ? "badge-matched" : "badge-uncounted";
+        const physText = r.physical === null ? "–" : r.physical.toLocaleString();
+        const varText = r.variance === null ? "–" : `<strong>${formatVariance(r.variance)}</strong>`;
+        return `<tr><td>${r.store_name}</td><td>${r.sku || "—"}</td><td>${r.product_name}</td><td>${r.category || "—"}</td><td>${r.unit}</td><td><strong>${r.book.toLocaleString()}</strong></td><td>${physText}</td><td>${varText}</td><td><span class="badge ${badgeClass}">${r.status}</span></td></tr>`;
+      }).join("") : `<tr><td colspan="9">No items with positive book balance match this filter.</td></tr>`;
+    }
+
+    function renderStocktakingRecords() {
+      const storeNameById = new Map(storeDirectory.map(s => [s.id, s.name]));
+      const prodById = new Map(productsCache.map(p => [p.id, p]));
+      const rows = getFilteredStocktakingRows();
+      document.getElementById("stocktaking-rows").innerHTML = rows.length ? rows.map(r => {
+        const p = prodById.get(r.product_id);
+        const recordedBy = r.recorded_by === currentProfile.id ? currentProfile.full_name : (r.recorded_by || "").slice(0, 8);
+        return `<tr><td><strong>${r.reference_no}</strong></td><td>${r.stocktaking_date}</td><td>${storeNameById.get(r.store_id) || "—"}</td><td>${p ? `${p.sku || ""} — ${p.name}` : r.product_id}</td><td><strong>${Number(r.physical_balance).toLocaleString()}</strong></td><td>${recordedBy}</td><td>${new Date(r.submitted_at).toLocaleString()}</td><td><button type="button" class="btn btn-outline btn-sm" onclick="openStocktakingModal('${r.id}')">View</button></td></tr>`;
+      }).join("") : `<tr><td colspan="8">No physical stocktaking records found.</td></tr>`;
+    }
+
+    function renderShipmentHistory() {
+      const storeNameById = new Map(storeDirectory.map(s => [s.id, s.name]));
+      document.getElementById("shipment-rows").innerHTML = shipmentsCache.length ? shipmentsCache.map(s => {
+        const recordedBy = s.recorded_by === currentProfile.id ? currentProfile.full_name : (s.recorded_by || "").slice(0, 8);
+        const waybillBtn = s.waybill_storage_path
+          ? `<button type="button" class="btn btn-green-outline btn-sm" onclick="openWaybillSignedUrl('${s.waybill_storage_path}')">View File</button>`
+          : "—";
+        return `<tr><td><strong>${s.waybill_ref}</strong></td><td>${s.transaction_date}</td><td>${storeNameById.get(s.store_id) || "—"}</td><td>${s.destination_type} (${s.destination_location})</td><td>${s.stock_source_category}</td><td><strong>${Number(s.total_quantity_bags).toLocaleString()}</strong></td><td>${Number(s.total_weight_kg).toLocaleString()}</td><td>${Number(s.overall_avg_weight_kg).toFixed(2)}</td><td>${recordedBy}</td><td>${waybillBtn}</td><td><button type="button" class="btn btn-outline btn-sm" onclick="viewShipmentDetails('${s.id}')">Details</button></td></tr>`;
+      }).join("") : `<tr><td colspan="11">No shipments recorded yet.</td></tr>`;
+    }
+
+    function openStocktakingModal(id) {
+      const r = stocktakingsCache.find(x => x.id === id);
+      if (!r) return;
+      const p = productsCache.find(x => x.id === r.product_id);
+      const storeName = storeDirectory.find(s => s.id === r.store_id)?.name || "—";
+      const recordedBy = r.recorded_by === currentProfile.id ? currentProfile.full_name : r.recorded_by;
+      document.getElementById("stk-modal-title").textContent = "Stocktaking Transaction Details";
+      document.getElementById("stk-modal-body").innerHTML = `
+        <div class="detail-item"><div class="k">Reference No.</div><div class="v">${r.reference_no}</div></div>
+        <div class="detail-item"><div class="k">Stocktaking Date</div><div class="v">${r.stocktaking_date}</div></div>
+        <div class="detail-item"><div class="k">Store</div><div class="v">${storeName}</div></div>
+        <div class="detail-item"><div class="k">Item</div><div class="v">${p ? `${p.sku || ""} — ${p.name}` : r.product_id}</div></div>
+        <div class="detail-item"><div class="k">Physical Balance</div><div class="v">${Number(r.physical_balance).toLocaleString()} ${p?.unit || ""}</div></div>
+        <div class="detail-item"><div class="k">Recorded By</div><div class="v">${recordedBy}</div></div>
+        <div class="detail-item" style="grid-column:1/-1;"><div class="k">Submitted At</div><div class="v">${new Date(r.submitted_at).toLocaleString()}</div></div>
+        <div class="detail-item" style="grid-column:1/-1;"><div class="k">Notes</div><div class="v">${r.notes || "—"}</div></div>
+      `;
+      document.getElementById("stk-modal").classList.remove("hidden");
+    }
+
+    function closeStocktakingModal() { document.getElementById("stk-modal").classList.add("hidden"); }
+
+    function renderAllTables() {
+      renderDashboardTable();
+      renderStocktakingRecords();
+      renderShipmentHistory();
+      renderHarvestDashboard();
+
+      const pending = transfersCache.filter(t => t.status === "IN_TRANSIT" && (currentProfile.role === "admin" || t.destination_store_id === currentProfile.assigned_store_id));
+      document.getElementById("stat-pending").textContent = pending.length;
+      const pBadge = document.getElementById("hdr-pending-badge");
+      pBadge.textContent = `${pending.length} Pending Transfers`;
+      pBadge.classList.toggle("hidden", pending.length === 0);
+
+      document.getElementById("pending-transfer-rows").innerHTML = pending.length ? pending.map(t => `
+        <tr><td>${t.transfer_ref || "—"}</td><td>${t.src?.name || "—"}</td><td>${t.dst?.name || "—"}</td><td>${t.products?.sku || ""} — ${t.products?.name || ""}</td><td><strong>${Number(t.dispatched_qty).toLocaleString()}</strong></td><td><input type="number" step="0.01" min="0" id="recv-${t.id}" value="${t.dispatched_qty}" style="width:105px;" /></td><td><button class="btn btn-sm" onclick="approveTransfer('${t.id}')">Approve Receipt</button></td></tr>
+      `).join("") : `<tr><td colspan="7">No pending incoming transfers.</td></tr>`;
+
+      const inflows = movementsCache.filter(m => m.movement_type === "IN");
+      const outflows = movementsCache.filter(m => m.movement_type === "OUT");
+      document.getElementById("inflow-rows").innerHTML = inflows.length ? inflows.map(m => `<tr><td>${m.movement_date}</td><td>${m.stores?.name || "—"}</td><td>${m.counterparty_label || "External"}</td><td>${m.products?.sku || "—"}</td><td>${m.products?.name || "—"}</td><td>${Number(m.quantity).toLocaleString()}</td><td>${m.reference_no || "—"}</td></tr>`).join("") : `<tr><td colspan="7">No inflows yet.</td></tr>`;
+      document.getElementById("outflow-rows").innerHTML = outflows.length ? outflows.map(m => `<tr><td>${m.movement_date}</td><td>${m.stores?.name || "—"}</td><td>${m.counterparty_label || "External"}</td><td>${m.products?.sku || "—"}</td><td>${m.products?.name || "—"}</td><td>${Number(m.quantity).toLocaleString()}</td><td>${m.reference_no || "—"}</td></tr>`).join("") : `<tr><td colspan="7">No outflows yet.</td></tr>`;
+
+      const openObs = obsoleteCache.filter(o => o.status === "PENDING");
+      document.getElementById("stat-obsolete").textContent = openObs.length;
+      const oBadge = document.getElementById("hdr-obs-badge");
+      oBadge.textContent = `${openObs.length} Obsolete Approvals`;
+      oBadge.classList.toggle("hidden", currentProfile.role !== "admin" || openObs.length === 0);
+
+      const openVars = variancesCache.filter(v => v.status === "OPEN" && Number(v.variance_qty) !== 0);
+      document.getElementById("stat-variances").textContent = openVars.length;
+      const vBadge = document.getElementById("hdr-var-badge");
+      vBadge.textContent = `${openVars.length} Open Variances`;
+      vBadge.classList.toggle("hidden", currentProfile.role !== "admin" || openVars.length === 0);
+
+      if (currentProfile.role === "admin") {
+        document.getElementById("admin-obsolete-box").classList.remove("hidden");
+        document.getElementById("obsolete-rows").innerHTML = openObs.length ? openObs.map(o => `
+          <tr><td>${o.movement_date}</td><td>${o.stores?.name || "—"}</td><td>${o.products?.name || "—"}</td><td><strong>${Number(o.quantity).toLocaleString()}</strong></td><td>${o.reference_no || "—"}</td><td>${o.reason || "—"}</td><td style="display:flex;gap:6px;"><button class="btn btn-sm" onclick="reviewObsolete('${o.id}', true)">Approve</button><button class="btn btn-sm btn-danger" onclick="reviewObsolete('${o.id}', false)">Reject</button></td></tr>
+        `).join("") : `<tr><td colspan="7">No pending obsolete requests.</td></tr>`;
+
+        document.getElementById("admin-variance-box").classList.remove("hidden");
+        document.getElementById("variance-rows").innerHTML = openVars.length ? openVars.map(v => {
+          const vQty = Number(v.variance_qty);
+          const vType = v.variance_type || (vQty < 0 ? "SHORTAGE" : "EXCESS");
+          const vBadgeClass = vQty < 0 ? "badge-shortage" : "badge-excess";
+          return `<tr><td>${v.transfer_ref || "—"}</td><td>${v.src?.name || "—"}</td><td>${v.dst?.name || "—"}</td><td>${v.products?.name || "—"}</td><td>${Number(v.dispatched_qty).toLocaleString()}</td><td>${Number(v.received_qty).toLocaleString()}</td><td><strong>${formatVariance(vQty)}</strong></td><td><span class="badge ${vBadgeClass}">${vType}</span></td><td><span class="badge badge-warn">${v.status}</span></td><td><button class="btn btn-sm" onclick="resolveVariance('${v.id}')">Mark Resolved</button></td></tr>`;
+        }).join("") : `<tr><td colspan="10">No open variance alerts.</td></tr>`;
+      }
+    }
+
+    async function approveTransfer(transferId) {
+      clearMsg("app-msg");
+      const qty = Number(document.getElementById("recv-" + transferId).value);
+      const { error } = await sb.rpc("receive_store_transfer", { p_transfer_id: transferId, p_received_qty: qty, p_notes: null });
+      if (error) return showAppError(formatSupabaseError("Transfer approval failed", error));
+      showMsg("app-msg", "Transfer approved. Any non-zero variance has been flagged as OPEN for Admin review.", true);
+      await syncAllData(false);
+    }
+
+    async function reviewObsolete(requestId, approve) {
+      clearMsg("app-msg");
+      const note = prompt(approve ? "Approval note (optional):" : "Reason for rejection:") || null;
+      const { error } = await sb.rpc("review_obsolete_outflow", { p_request_id: requestId, p_approve: approve, p_review_notes: note });
+      if (error) return showAppError(formatSupabaseError("Obsolete review failed", error));
+      showMsg("app-msg", approve ? "Obsolete discard approved; book balance reduced." : "Obsolete discard rejected.", true);
+      await syncAllData(false);
+    }
+
+    async function resolveVariance(id) {
+      clearMsg("app-msg");
+      const note = prompt("Enter investigation / resolution note:") || "Reviewed by Admin";
+      const { error } = await sb.rpc("resolve_variance_alert", { p_variance_id: id, p_admin_notes: note });
+      if (error) return showAppError(formatSupabaseError("Variance resolution failed", error));
+      showMsg("app-msg", "Variance marked as RESOLVED and removed from active alerts (preserved in backend).", true);
+      await syncAllData(false);
+    }
+
+    async function syncAllData(notify = false) {
+      const errors = [];
+      const [storesRes, dirRes, productsRes, balancesRes, movRes, trRes, stkRes, latestStkRes, shpRes, hSumRes, hRecRes, hStkRes] = await Promise.all([
+        sb.from("stores").select("id,name,lga,state").eq("is_active", true).order("name"),
+        sb.rpc("get_store_directory"),
+        sb.from("products").select("id,sku,name,category,unit,is_active").order("sku"),
+        sb.from("store_stock_balances").select("*").order("store_name").order("sku"),
+        sb.from("stock_movements").select("movement_date,movement_type,quantity,reference_no,counterparty_label,stores:stores!stock_movements_store_id_fkey(name),products(sku,name)").order("movement_date", { ascending: false }).order("created_at", { ascending: false }).limit(200),
+        sb.from("store_transfers").select("id,transfer_ref,source_store_id,destination_store_id,dispatched_qty,received_qty,variance_qty,status,src:stores!store_transfers_source_store_id_fkey(name),dst:stores!store_transfers_destination_store_id_fkey(name),products(sku,name)").order("dispatched_at", { ascending: false }).limit(50),
+        sb.from("physical_stocktakings").select("id,reference_no,store_id,product_id,physical_balance,stocktaking_date,notes,recorded_by,submitted_at").order("submitted_at", { ascending: false }).limit(500),
+        sb.from("latest_physical_stocktakings").select("store_id,product_id,physical_balance,stocktaking_date,submitted_at"),
+        sb.from("shipments").select("id,waybill_ref,transaction_date,store_id,destination_type,destination_location,truck_reg_no,transporter_name,driver_name,driver_phone,stock_source_category,total_quantity_bags,total_weight_kg,overall_avg_weight_kg,waybill_storage_path,recorded_by,submitted_at").order("submitted_at", { ascending: false }).limit(100),
+        sb.from("harvest_stock_summary").select("*").order("store_name").order("sku"),
+        sb.from("harvest_receipts").select("id,receipt_ref,transaction_date,store_id,has_receipts,notes,recorded_by,submitted_at,harvest_receipt_items(product_id,bags_received,products(name))").order("submitted_at", { ascending: false }).limit(100),
+        sb.from("harvest_stocktakings").select("id,stocktaking_ref,transaction_date,store_id,product_id,physical_count,notes,recorded_by,submitted_at").order("submitted_at", { ascending: false }).limit(200)
+      ]);
+      if (productsRes.error) errors.push("Products: " + productsRes.error.message);
+      if (balancesRes.error) errors.push("Balances: " + balancesRes.error.message);
+      if (movRes.error) errors.push("Movements: " + movRes.error.message);
+      if (stkRes.error) errors.push("Stocktaking: " + stkRes.error.message);
+
+      accessibleStores = storesRes.data || [];
+      if (!accessibleStores.length && currentProfile.assigned_store_id) {
+        accessibleStores = [{ id: currentProfile.assigned_store_id, name: currentProfile.assigned_store || "Assigned Store" }];
+      }
+      storeDirectory = (!dirRes.error && Array.isArray(dirRes.data) && dirRes.data.length) ? dirRes.data : accessibleStores;
+      allProductsCache = productsRes.data || [];
+      productsCache = allProductsCache.filter(p => p.is_active);
+      balancesCache = balancesRes.data || [];
+      movementsCache = movRes.data || [];
+      transfersCache = trRes.error ? [] : (trRes.data || []);
+      stocktakingsCache = stkRes.error ? [] : (stkRes.data || []);
+      latestStocktakingsCache = latestStkRes.error ? [] : (latestStkRes.data || []);
+      shipmentsCache = shpRes.error ? [] : (shpRes.data || []);
+      harvestSummaryCache = hSumRes.error ? [] : (hSumRes.data || []);
+      harvestReceiptsCache = hRecRes.error ? [] : (hRecRes.data || []);
+      harvestStocktakingsCache = hStkRes.error ? [] : (hStkRes.data || []);
+
+      if (currentProfile.role === "admin") {
+        const [varRes, obsRes, hTrRes] = await Promise.all([
+          sb.from("variance_notifications").select("id,transfer_ref,dispatched_qty,received_qty,variance_qty,variance_type,status,src:stores!variance_notifications_source_store_id_fkey(name),dst:stores!variance_notifications_destination_store_id_fkey(name),products(name)").eq("status", "OPEN").order("created_at", { ascending: false }),
+          sb.from("obsolete_requests").select("id,movement_date,quantity,reference_no,reason,status,stores(name),products(name)").eq("status", "PENDING").order("created_at", { ascending: false }),
+          sb.from("harvest_transfers").select("id,transfer_ref,store_id,product_id,quantity_transferred,status,approved_at,products(name)").order("approved_at", { ascending: false }).limit(100)
+        ]);
+        variancesCache = varRes.error ? [] : (varRes.data || []);
+        obsoleteCache = obsRes.error ? [] : (obsRes.data || []);
+        harvestTransfersCache = hTrRes.error ? [] : (hTrRes.data || []);
+      }
+
+      const defaultStoreOpts = accessibleStores.map(s => `<option value="${s.id}">${s.name}</option>`).join("");
+      document.getElementById("filter-store").innerHTML = (currentProfile.role === "admin" ? `<option value="">All Stores</option>` : "") + defaultStoreOpts;
+      document.getElementById("h-filter-store").innerHTML = (currentProfile.role === "admin" ? `<option value="">All Stores</option>` : "") + defaultStoreOpts;
+
+      ["in-store", "out-store", "stk-store", "shp-store", "hr-store", "hs-store"].forEach(id => {
+        const el = document.getElementById(id);
+        el.innerHTML = defaultStoreOpts;
+        if (currentProfile.assigned_store_id) el.value = currentProfile.assigned_store_id;
+        if (currentProfile.role !== "admin") el.disabled = true;
+      });
+
+      const dirOpts = storeDirectory.map(s => `<option value="${s.id}">${s.name}</option>`).join("");
+      document.getElementById("in-source-store").innerHTML = dirOpts;
+      document.getElementById("out-dest-store").innerHTML = dirOpts;
+
+      document.getElementById("stk-store-filter-wrap").classList.toggle("hidden", currentProfile.role !== "admin");
+      if (currentProfile.role === "admin") {
+        document.getElementById("stk-filter-store").innerHTML = `<option value="">All Stores</option>` + dirOpts;
+      }
+
+      populateSearchSelect("in-product", document.getElementById("in-product-search").value);
+      populateSearchSelect("out-product", document.getElementById("out-product-search").value);
+      populateSearchSelect("stk-product", document.getElementById("stk-product-search").value);
+      updateOutflowHint();
+
+      if (!document.getElementById("shp-proc-rows").children.length) initShipmentCounts();
+      else syncShipmentRowsPreserveInputs();
+
+      if (!document.getElementById("hr-items-wrap").children.length) initHarvestControls();
+
+      document.getElementById("stat-stores").textContent = storeDirectory.length || accessibleStores.length;
+
+      if (currentProfile.role === "admin") {
+        document.getElementById("catalog-rows").innerHTML = allProductsCache.map(p => `<tr><td>${p.sku || "—"}</td><td>${p.name}</td><td>${p.category || "—"}</td><td>${p.unit}</td><td>${p.is_active ? "Yes" : "No"}</td></tr>`).join("");
+        document.getElementById("stores-rows").innerHTML = storeDirectory.map(s => `<tr><td>${s.name}</td><td>${s.lga || "—"}</td><td>${s.state || "—"}</td></tr>`).join("");
+      }
+
+      applyAdminExportVisibility();
+      renderAllTables();
+      if (errors.length) showAppError(errors.join(" | "));
+      else if (notify) showMsg("app-msg", "Synced latest data from Supabase.", true);
+    }
+
+    async function initSession(user) {
+      const { data: profile, error } = await sb.from("profiles").select("id,full_name,role,is_active,assigned_store,assigned_store_id").eq("id", user.id).single();
+      if (error || !profile || !profile.is_active) { await sb.auth.signOut(); return showMsg("login-msg", "Access denied or inactive account."); }
+      currentProfile = profile;
+      const isAdmin = profile.role === "admin";
+      document.getElementById("hdr-name").textContent = profile.full_name;
+      const rEl = document.getElementById("hdr-role");
+      rEl.textContent = isAdmin ? "Administrator" : "Ordinary User";
+      rEl.className = "badge " + (isAdmin ? "badge-admin" : "badge-user");
+      document.getElementById("hdr-store").textContent = "Store: " + (isAdmin ? "All Stores" : (profile.assigned_store || "Unassigned"));
+      applyAdminExportVisibility();
+      document.getElementById("login-view").classList.add("hidden");
+      document.getElementById("app-view").classList.remove("hidden");
+      initShipmentCounts();
+      initHarvestControls();
+      renderModuleGrid();
+      openModule("home");
+      await syncAllData(false);
+    }
+
+    document.getElementById("btn-home").addEventListener("click", () => openModule("home"));
+    document.getElementById("btn-refresh").addEventListener("click", () => syncAllData(true));
+    document.getElementById("btn-logout").addEventListener("click", async () => { await sb.auth.signOut(); location.reload(); });
+    document.getElementById("filter-store").addEventListener("change", renderDashboardTable);
+    document.getElementById("filter-search").addEventListener("input", renderDashboardTable);
+    ["stk-search", "stk-filter-store", "stk-filter-date", "stk-sort-date"].forEach(id => {
+      document.getElementById(id).addEventListener(id === "stk-search" ? "input" : "change", renderStocktakingRecords);
+    });
+
+    document.getElementById("login-form").addEventListener("submit", async e => {
+      e.preventDefault(); clearMsg("login-msg");
+      const { data, error } = await sb.auth.signInWithPassword({ email: document.getElementById("email").value.trim(), password: document.getElementById("password").value });
+      if (error) return showMsg("login-msg", error.message);
+      await initSession(data.user);
+    });
+
+    document.getElementById("forgot-link").addEventListener("click", async () => {
+      const email = document.getElementById("email").value.trim();
+      if (!email) return showMsg("login-msg", "Enter your email first.");
+      const { error } = await sb.auth.resetPasswordForEmail(email);
+      showMsg("login-msg", error ? error.message : "Reset link sent to " + email, !error);
+    });
+
+    document.getElementById("stocktaking-form").addEventListener("submit", async e => {
+      e.preventDefault(); clearMsg("app-msg");
+      const storeId = currentProfile.role === "admin" ? document.getElementById("stk-store").value : currentProfile.assigned_store_id;
+      const productId = document.getElementById("stk-product").value;
+      const physicalBalance = Number(document.getElementById("stk-qty").value);
+      const stocktakingDate = document.getElementById("stk-date").value;
+      const refNo = document.getElementById("stk-ref").value.trim();
+      if (!storeId || !productId || !stocktakingDate) return showAppError("Complete all required stocktaking fields.");
+      if (Number.isNaN(physicalBalance) || physicalBalance < 0) return showAppError("Physical balance must be 0 or greater.");
+      const { error } = await sb.from("physical_stocktakings").insert({
+        reference_no: refNo || generateStocktakingRef(), store_id: storeId, product_id: productId,
+        physical_balance: physicalBalance, stocktaking_date: stocktakingDate,
+        notes: document.getElementById("stk-notes").value.trim() || null, recorded_by: currentProfile.id
+      });
+      if (error) return showAppError(formatSupabaseError("Stocktaking failed", error));
+      showMsg("app-msg", `Physical stocktaking ${refNo} recorded. Book balance was not modified.`, true);
+      document.getElementById("stk-qty").value = ""; document.getElementById("stk-notes").value = ""; document.getElementById("stk-ref").value = generateStocktakingRef();
+      await syncAllData(false);
+    });
+
+    document.getElementById("inflow-form").addEventListener("submit", async e => {
+      e.preventDefault(); clearMsg("app-msg");
+      const prodId = document.getElementById("in-product").value;
+      if (!prodId) return showAppError("Please select a valid item.");
+      const srcType = document.getElementById("in-source-type").value;
+      let srcStoreId = null, srcLabel = document.getElementById("in-source-type").selectedOptions[0].text;
+      if (srcType === "STORE") {
+        srcStoreId = document.getElementById("in-source-store").value || null;
+        srcLabel = storeDirectory.find(s => s.id === srcStoreId)?.name || "Store";
+      }
+      const { error } = await sb.from("stock_movements").insert({
+        store_id: document.getElementById("in-store").value, product_id: prodId, movement_type: "IN",
+        quantity: Number(document.getElementById("in-qty").value), movement_date: document.getElementById("in-date").value,
+        reference_no: document.getElementById("in-ref").value.trim() || null, notes: document.getElementById("in-notes").value.trim() || null,
+        counterparty_store_id: srcStoreId, counterparty_label: srcLabel, recorded_by: currentProfile.id
+      });
+      if (error) return showAppError(formatSupabaseError("Inflow failed", error));
+      showMsg("app-msg", "Inventory Inflow recorded.", true);
+      document.getElementById("in-qty").value = ""; document.getElementById("in-ref").value = ""; document.getElementById("in-notes").value = "";
+      await syncAllData(false);
+    });
+
+    document.getElementById("outflow-form").addEventListener("submit", async e => {
+      e.preventDefault(); clearMsg("app-msg");
+      const srcStore = document.getElementById("out-store").value;
+      const prodId = document.getElementById("out-product").value;
+      if (!prodId) return showAppError("Please select a valid item.");
+      const qty = Number(document.getElementById("out-qty").value);
+      const avail = getAvailableBalance(srcStore, prodId);
+      if (qty > avail) return showAppError(`Outflow blocked: requested ${qty}, but available book balance is ${avail}.`);
+      const date = document.getElementById("out-date").value;
+      const ref = document.getElementById("out-ref").value.trim() || null;
+      const notes = document.getElementById("out-notes").value.trim() || null;
+      const destType = document.getElementById("out-dest-type").value;
+
+      if (destType === "STORE") {
+        const dstStore = document.getElementById("out-dest-store").value;
+        const { error } = await sb.rpc("create_store_transfer", { p_source_store_id: srcStore, p_destination_store_id: dstStore, p_product_id: prodId, p_quantity: qty, p_transfer_ref: ref, p_notes: notes, p_movement_date: date });
+        if (error) return showAppError(formatSupabaseError("Transfer failed", error));
+        showMsg("app-msg", "Transfer dispatched. Source stock deducted; destination store notified for approval.", true);
+      } else if (destType === "OBSOLETE_INVENTORY") {
+        const { error } = await sb.rpc("request_obsolete_outflow", { p_store_id: srcStore, p_product_id: prodId, p_quantity: qty, p_reference_no: ref, p_reason: notes, p_movement_date: date });
+        if (error) return showAppError(formatSupabaseError("Obsolete request failed", error));
+        showMsg("app-msg", "Obsolete inventory request sent to Admin for approval.", true);
+      } else {
+        const dstLabel = document.getElementById("out-dest-type").selectedOptions[0].text;
+        const { error } = await sb.from("stock_movements").insert({ store_id: srcStore, product_id: prodId, movement_type: "OUT", quantity: qty, movement_date: date, reference_no: ref, notes, counterparty_label: dstLabel, recorded_by: currentProfile.id });
+        if (error) return showAppError(formatSupabaseError("Outflow failed", error));
+        showMsg("app-msg", "Inventory Outflow recorded.", true);
+      }
+      document.getElementById("out-qty").value = ""; document.getElementById("out-ref").value = ""; document.getElementById("out-notes").value = "";
+      await syncAllData(false);
+    });
+
+    document.getElementById("item-form").addEventListener("submit", async e => {
+      e.preventDefault(); clearMsg("app-msg");
+      const name = document.getElementById("item-name").value.trim().replace(/\s+/g, " ");
+      const category = document.getElementById("item-category").value.trim().replace(/\s+/g, " ");
+      const unit = document.getElementById("item-unit").value.trim().replace(/\s+/g, " ");
+
+      if (!name || !category || !unit) {
+        return showAppError("Item Name, Category, and Unit are required.");
+      }
+
+      const targetKey = normalizeItemKey(category, name, unit);
+      const existing = allProductsCache.find(p => normalizeItemKey(p.category, p.name, p.unit) === targetKey);
+      if (existing) {
+        return showAppError(
+          `Duplicate item blocked: "${existing.name}" (${existing.category}, ${existing.unit}) is already registered (UID/SKU: ${existing.sku || "—"}).`
+        );
+      }
+
+      const uid = buildProductUid(category, name, unit);
+      const { data, error } = await sb
+        .from("products")
+        .insert({ name, category, unit, sku: uid, is_active: true })
+        .select("sku,name")
+        .single();
+      if (error) {
+        if (error.code === "23505") {
+          return showAppError(
+            `Duplicate item blocked: an item with category "${category}", name "${name}", and unit "${unit}" already exists.`
+          );
+        }
+        return showAppError(formatSupabaseError("Item registration failed", error));
+      }
+      showMsg("app-msg", `Registered ${data.name} (${data.sku}).`, true);
+      e.target.reset();
+      await syncAllData(false);
+    });
+
+    document.getElementById("store-form").addEventListener("submit", async e => {
+      e.preventDefault(); clearMsg("app-msg");
+      const { data, error } = await sb.from("stores").insert({ name: document.getElementById("store-name").value.trim(), lga: document.getElementById("store-lga").value.trim() || null, state: document.getElementById("store-state").value.trim() || "Kaduna", is_active: true }).select("name").single();
+      if (error) return showAppError(formatSupabaseError("Store registration failed", error));
+      showMsg("app-msg", `Registered store: ${data.name}.`, true);
+      e.target.reset();
+      await syncAllData(false);
+    });
+
+    sb.auth.getSession().then(({ data: { session } }) => { if (session?.user) initSession(session.user); });
+  </script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js");
+    }
+  </script>
+</body>
+</html>
