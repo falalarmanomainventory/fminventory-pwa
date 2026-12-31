@@ -2069,5 +2069,30 @@
       navigator.serviceWorker.register("sw.js");
     }
   </script>
+  <!-- Admin Edit Entry Modal -->
+<div id="editModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:9999; align-items:center; justify-content:center;">
+  <div style="background:#fff; padding:20px; border-radius:10px; width:90%; max-width:400px; box-shadow:0 4px 12px rgba(0,0,0,0.2);">
+    <h3 style="margin-top:0;">Edit Entry</h3>
+    <input type="hidden" id="editRecordId">
+
+    <label>Location / Warehouse</label>
+    <select id="editLocation" style="width:100%; padding:8px; margin:4px 0 12px;">
+      <option value="Soba">Soba</option>
+      <option value="Gadangayan">Gadangayan</option>
+      <option value="Ikara">Ikara</option>
+    </select>
+
+    <label>Quantity (Bags)</label>
+    <input type="number" id="editQuantity" style="width:100%; padding:8px; margin:4px 0 12px;" required>
+
+    <label>Reason for Correction (Audit Note)</label>
+    <input type="text" id="editNote" placeholder="e.g., Entered 20 instead of 5" style="width:100%; padding:8px; margin:4px 0 16px;" required>
+
+    <div style="display:flex; gap:10px; justify-content:flex-end;">
+      <button type="button" onclick="closeEditModal()" style="padding:8px 14px;">Cancel</button>
+      <button type="button" onclick="saveEditedEntry()" style="padding:8px 14px; background:#0f766e; color:#fff; border:none; border-radius:6px;">Save Changes</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>
